@@ -1,0 +1,815 @@
+#!/usr/bin/env python3
+"""
+Vitogranja 16-bit Retro Dark-Neon Pixel Art Asset Generator & Optimizer.
+Generates crisp, transparent PNG spritesheets, icons, cosmetics, and optimizes
+evolutionary backgrounds and logo into public/assets/.
+"""
+
+import os
+import math
+from collections import deque
+from PIL import Image, ImageDraw
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ASSETS_DIR = os.path.join(ROOT, "public", "assets")
+ARTIFACTS_DIR = "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/f2fc1c60-2dee-41fe-a7c8-d380dae62293"
+
+for sub in ["backgrounds", "sprites", "icons", "cosmetics", "ui"]:
+    os.makedirs(os.path.join(ASSETS_DIR, sub), exist_ok=True)
+
+
+def hex_rgba(h: str, a: int = 255):
+    h = h.lstrip("#")
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), a)
+
+
+# Cohesive 16-bit Dark Neon Palette
+P = {
+    "T": (0, 0, 0, 0),
+    "OUT": hex_rgba("#060812"),
+    "DARK": hex_rgba("#0d1224"),
+    "SLATE0": hex_rgba("#161d36"),
+    "SLATE1": hex_rgba("#243052"),
+    "SLATE2": hex_rgba("#3b4d78"),
+    "SLATE3": hex_rgba("#5f75a6"),
+    "STEEL": hex_rgba("#8da3cc"),
+    "WHITE": hex_rgba("#eef8ff"),
+    # Cyan Neon
+    "CY0": hex_rgba("#06374d"),
+    "CY1": hex_rgba("#087b9e"),
+    "CY2": hex_rgba("#12d6f5"),
+    "CY3": hex_rgba("#99f6ff"),
+    # Emerald / Matrix Green
+    "GR0": hex_rgba("#083824"),
+    "GR1": hex_rgba("#128a52"),
+    "GR2": hex_rgba("#24f58c"),
+    "GR3": hex_rgba("#a8ffd4"),
+    # Bitocoin Gold
+    "GD0": hex_rgba("#4f2804"),
+    "GD1": hex_rgba("#a85d08"),
+    "GD2": hex_rgba("#f5aa14"),
+    "GD3": hex_rgba("#ffe45e"),
+    "GD4": hex_rgba("#fff7bd"),
+    # Warning Amber / Red / Copper
+    "RD0": hex_rgba("#4d0816"),
+    "RD1": hex_rgba("#a8132c"),
+    "RD2": hex_rgba("#ff3355"),
+    "RD3": hex_rgba("#ff99aa"),
+    "COP0": hex_rgba("#542412"),
+    "COP1": hex_rgba("#9c4924"),
+    "COP2": hex_rgba("#d97c43"),
+    # Neon Magenta / Pink (for turbo ASIC accents & LEDs)
+    "MG0": hex_rgba("#450838"),
+    "MG1": hex_rgba("#a3147f"),
+    "MG2": hex_rgba("#ff33c4"),
+    "MG3": hex_rgba("#ffabf0"),
+}
+
+
+def save_png(img: Image.Image, rel_path: str):
+    out = os.path.join(ASSETS_DIR, rel_path)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    img.save(out, format="PNG", optimize=True)
+    kb = os.path.getsize(out) / 1024
+    print(f"  [OK] {rel_path} ({img.width}x{img.height}, {kb:.1f} KB)")
+
+
+def process_backgrounds():
+    print("1. Optimizing evolutionary backgrounds...")
+    mapping = [
+        ("bg_tier1_gamer", "backgrounds/bg_tier1_gamer.png"),
+        ("bg_tier2_garage", "backgrounds/bg_tier2_garage.png"),
+        ("bg_tier3_warehouse", "backgrounds/bg_tier3_warehouse.png"),
+        ("bg_tier4_datacenter", "backgrounds/bg_tier4_datacenter.png"),
+    ]
+    files = os.listdir(ARTIFACTS_DIR)
+    for prefix, target in mapping:
+        matches = sorted([f for f in files if f.startswith(prefix) and f.endswith((".jpg", ".png"))])
+        if not matches:
+            raise FileNotFoundError(f"Missing generated background for {prefix}")
+        src = os.path.join(ARTIFACTS_DIR, matches[-1])
+        img = Image.open(src).convert("RGB")
+        # Crisp 16-bit vertical resolution (360x640), keeping pixel sharpness
+        img = img.resize((360, 640), Image.Resampling.LANCZOS)
+        # Quantize to rich 128-color 16-bit palette for authentic retro crispness & tiny mobile file size
+        img_q = img.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+        save_png(img_q, target)
+
+
+def process_logo():
+    print("2. Processing transparent pixel art logo...")
+    files = os.listdir(ARTIFACTS_DIR)
+    matches = sorted([f for f in files if f.startswith("logo_vitogranja") and f.endswith((".jpg", ".png"))])
+    if not matches:
+        raise FileNotFoundError("Missing generated logo_vitogranja")
+    src = os.path.join(ARTIFACTS_DIR, matches[-1])
+    img = Image.open(src).convert("RGBA")
+    w, h = img.size
+    px = img.load()
+
+    # Flood-fill from corners to remove pure/near black background cleanly without eating dark navy logo outlines
+    visited = [[False] * w for _ in range(h)]
+    q = deque()
+    for sx, sy in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)]:
+        q.append((sx, sy))
+        visited[sy][sx] = True
+
+    def is_bg(r, g, b):
+        return r < 18 and g < 18 and b < 22
+
+    while q:
+        x, y = q.popleft()
+        r, g, b, a = px[x, y]
+        if is_bg(r, g, b):
+            px[x, y] = (0, 0, 0, 0)
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if 0 <= nx < w and 0 <= ny < h and not visited[ny][nx]:
+                    visited[ny][nx] = True
+                    q.append((nx, ny))
+
+    # Also remove enclosed near-black background holes inside letters (O, R, A)
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a > 0 and r < 10 and g < 10 and b < 12:
+                px[x, y] = (0, 0, 0, 0)
+
+    bbox = img.getbbox()
+    if bbox:
+        pad = 8
+        bbox = (max(0, bbox[0] - pad), max(0, bbox[1] - pad), min(w, bbox[2] + pad), min(h, bbox[3] + pad))
+        img = img.crop(bbox)
+
+    # Scale cleanly to width 320 preserving aspect ratio
+    new_w = 320
+    new_h = max(1, int(img.height * (new_w / img.width)))
+    img = img.resize((new_w, new_h), Image.Resampling.NEAREST)
+    save_png(img, "ui/logo_vitogranja.png")
+
+
+def draw_rect(draw, x, y, w, h, fill, outline=None):
+    draw.rectangle([x, y, x + w - 1, y + h - 1], fill=fill, outline=outline)
+
+
+def draw_bevel_box(draw, x, y, w, h, base, hi, lo, out=P["OUT"]):
+    draw.rectangle([x, y, x + w - 1, y + h - 1], fill=base, outline=out)
+    if w > 3 and h > 3:
+        draw.line([(x + 1, y + 1), (x + w - 2, y + 1)], fill=hi)
+        draw.line([(x + 1, y + 1), (x + 1, y + h - 2)], fill=hi)
+        draw.line([(x + 1, y + h - 2), (x + w - 2, y + h - 2)], fill=lo)
+        draw.line([(x + w - 2, y + 1), (x + w - 2, y + h - 2)], fill=lo)
+
+
+def draw_pixel_fan(draw, cx, cy, r, frame, blade_col=P["CY2"], hub_col=P["STEEL"], housing_col=P["SLATE0"]):
+    # Circular housing
+    draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=P["DARK"], outline=P["OUT"])
+    draw.ellipse([cx - r + 1, cy - r + 1, cx + r - 1, cy + r - 1], fill=housing_col, outline=P["SLATE2"])
+    # Rotating blades (4 frames -> 0, 22.5, 45, 67.5 deg)
+    base_angle = frame * (math.pi / 8.0)
+    for i in range(4):
+        ang = base_angle + i * (math.pi / 2.0)
+        x1 = cx + int(round(math.cos(ang) * (r - 2)))
+        y1 = cy + int(round(math.sin(ang) * (r - 2)))
+        ang2 = ang + 0.35
+        x2 = cx + int(round(math.cos(ang2) * (r - 3)))
+        y2 = cy + int(round(math.sin(ang2) * (r - 3)))
+        draw.line([(cx, cy), (x1, y1)], fill=blade_col, width=2)
+        draw.line([(cx, cy), (x2, y2)], fill=P["CY1"] if blade_col == P["CY2"] else P["SLATE3"], width=1)
+    # Center hub
+    draw.rectangle([cx - 1, cy - 1, cx + 1, cy + 1], fill=hub_col, outline=P["OUT"])
+
+
+def draw_led(draw, x, y, color_on, color_hi, is_on: bool):
+    if is_on:
+        draw.rectangle([x, y, x + 2, y + 1], fill=color_on)
+        draw.point((x, y), fill=color_hi)
+    else:
+        draw.rectangle([x, y, x + 2, y + 1], fill=P["DARK"])
+
+
+def generate_rig_gpu_starter():
+    """64x64 x 4 frames: Open-frame Dual-GPU Retro Rig with blinking LEDs & spinning fans."""
+    sheet = Image.new("RGBA", (256, 64), P["T"])
+    d = ImageDraw.Draw(sheet)
+
+    for f in range(4):
+        ox = f * 64
+        # Floor shadow
+        d.ellipse([ox + 8, 54, ox + 55, 61], fill=(4, 6, 16, 170))
+        # Metal base tray + feet
+        draw_bevel_box(d, ox + 10, 47, 44, 10, P["SLATE1"], P["SLATE2"], P["DARK"])
+        draw_rect(d, ox + 12, 55, 5, 3, P["SLATE0"], P["OUT"])
+        draw_rect(d, ox + 47, 55, 5, 3, P["SLATE0"], P["OUT"])
+
+        # Power supply unit on bottom left
+        draw_bevel_box(d, ox + 13, 41, 14, 12, P["SLATE0"], P["SLATE2"], P["DARK"])
+        for gy in range(43, 51, 2):
+            d.line([(ox + 15, gy), (ox + 24, gy)], fill=P["DARK"])
+
+        # Open aluminum frame posts
+        draw_rect(d, ox + 11, 15, 3, 33, P["SLATE2"], P["OUT"])
+        draw_rect(d, ox + 50, 15, 3, 33, P["SLATE2"], P["OUT"])
+        draw_rect(d, ox + 11, 14, 42, 3, P["STEEL"], P["OUT"])
+        draw_rect(d, ox + 11, 34, 42, 3, P["SLATE2"], P["OUT"])
+
+        # Copper cables
+        d.line([(ox + 27, 45), (ox + 33, 45), (ox + 33, 36)], fill=P["COP2"])
+        d.line([(ox + 27, 47), (ox + 42, 47), (ox + 42, 36)], fill=P["GD2"])
+
+        # Two chunky retro GPUs mounted side-by-side
+        for gi, gx in enumerate([16, 34]):
+            draw_bevel_box(d, ox + gx, 18, 15, 22, P["SLATE1"], P["SLATE3"], P["SLATE0"])
+            # Top neon edge bar
+            bar_col = P["CY2"] if (f + gi) % 2 == 0 else P["CY1"]
+            d.line([(ox + gx + 2, 19), (ox + gx + 12, 19)], fill=bar_col)
+            # Copper heatpipe peek
+            d.line([(ox + gx + 3, 17), (ox + gx + 11, 17)], fill=P["COP2"])
+            # GPU Fan
+            draw_pixel_fan(d, ox + gx + 7, 29, 5, (f + gi) % 4, blade_col=P["CY2"])
+
+        # Blinking status LEDs on PSU & front bar
+        draw_led(d, ox + 30, 50, P["GR2"], P["GR3"], f % 2 == 0)
+        draw_led(d, ox + 35, 50, P["CY2"], P["CY3"], f in (1, 2))
+        draw_led(d, ox + 40, 50, P["GD2"], P["GD4"], f == 3)
+        draw_led(d, ox + 45, 50, P["GR2"], P["GR3"], f in (0, 2, 3))
+
+        # Top antenna / wifi dongle
+        d.line([(ox + 51, 8), (ox + 51, 14)], fill=P["STEEL"])
+        d.point((ox + 51, 7), fill=P["CY3"] if f % 2 == 0 else P["CY1"])
+
+    save_png(sheet, "sprites/rig_gpu_starter.png")
+
+
+def generate_rig_gpu_pro():
+    """64x64 x 4 frames: 6-GPU Neon Overclocked Rack with animated cyan/gold LEDs & fans."""
+    sheet = Image.new("RGBA", (256, 64), P["T"])
+    d = ImageDraw.Draw(sheet)
+
+    for f in range(4):
+        ox = f * 64
+        d.ellipse([ox + 4, 54, ox + 59, 62], fill=(4, 6, 16, 180))
+        # Wide heavy chassis
+        draw_bevel_box(d, ox + 6, 10, 52, 48, P["SLATE0"], P["SLATE2"], P["DARK"])
+        # Inner cavity
+        draw_rect(d, ox + 9, 13, 46, 34, P["DARK"], P["OUT"])
+
+        # Top row: 6 vertical GPU blades with glowing LED strips
+        for i in range(6):
+            gx = ox + 11 + i * 7
+            draw_bevel_box(d, gx, 14, 6, 16, P["SLATE1"], P["SLATE3"], P["SLATE0"])
+            # Copper top pipe
+            d.line([(gx + 1, 13), (gx + 4, 13)], fill=P["COP2"])
+            # Animated wave LED strip
+            phase = (i + f) % 4
+            led_c = P["CY3"] if phase == 0 else (P["CY2"] if phase == 1 else (P["GR2"] if phase == 2 else P["CY1"]))
+            d.line([(gx + 2, 16), (gx + 2, 26)], fill=led_c)
+            d.line([(gx + 3, 16), (gx + 3, 26)], fill=P["CY0"])
+
+        # Middle separator with glowing gold rail
+        draw_rect(d, ox + 9, 31, 46, 3, P["SLATE2"], P["OUT"])
+        d.line([(ox + 10, 32), (ox + 53, 32)], fill=P["GD2"] if f % 2 == 0 else P["GD1"])
+
+        # Bottom row: 3 high-speed cooling fans
+        for fi, fx in enumerate([17, 32, 47]):
+            draw_pixel_fan(d, ox + fx, 40, 5, (f + fi) % 4, blade_col=P["GR2"])
+
+        # Bottom control panel with blinking matrix LEDs
+        draw_bevel_box(d, ox + 9, 48, 46, 8, P["SLATE1"], P["SLATE2"], P["DARK"])
+        # Mini LCD hash readout
+        draw_rect(d, ox + 11, 50, 14, 4, P["CY0"], P["OUT"])
+        bar_len = 4 + ((f * 3) % 9)
+        d.line([(ox + 12, 51), (ox + 12 + bar_len, 51)], fill=P["CY3"])
+        d.line([(ox + 12, 52), (ox + 12 + max(2, bar_len - 2), 52)], fill=P["GR2"])
+
+        # Blinking LEDs
+        for li in range(5):
+            lx = ox + 29 + li * 5
+            on = ((f + li) % 3) != 0
+            c_on, c_hi = (P["GR2"], P["GR3"]) if li % 2 == 0 else (P["GD2"], P["GD4"])
+            draw_led(d, lx, 51, c_on, c_hi, on)
+
+    save_png(sheet, "sprites/rig_gpu_pro.png")
+
+
+def generate_rig_asic_rack():
+    """64x64 x 4 frames: Industrial Dual-Tower ASIC Blade Server."""
+    sheet = Image.new("RGBA", (256, 64), P["T"])
+    d = ImageDraw.Draw(sheet)
+
+    for f in range(4):
+        ox = f * 64
+        d.ellipse([ox + 8, 55, ox + 55, 62], fill=(4, 6, 16, 185))
+        # Tall monolithic server cabinet
+        draw_bevel_box(d, ox + 10, 6, 44, 52, P["SLATE1"], P["STEEL"], P["SLATE0"])
+        # Top heat exhaust grille
+        for gx in range(14, 50, 3):
+            d.line([(ox + gx, 4), (ox + gx, 6)], fill=P["SLATE3"])
+        # 3 stacked ASIC server blades
+        for bi, by in enumerate([9, 24, 39]):
+            draw_bevel_box(d, ox + 13, by, 38, 13, P["SLATE0"], P["SLATE2"], P["DARK"])
+            # Twin high-RPM turbines per blade
+            draw_pixel_fan(d, ox + 20, by + 6, 4, (f + bi) % 4, blade_col=P["GD2"])
+            draw_pixel_fan(d, ox + 32, by + 6, 4, (f + bi + 2) % 4, blade_col=P["GD2"])
+            # Right side LED indicator column
+            draw_led(d, ox + 40, by + 3, P["GR2"], P["GR3"], (f + bi) % 2 == 0)
+            draw_led(d, ox + 45, by + 3, P["CY2"], P["CY3"], (f + bi) % 3 != 0)
+            draw_led(d, ox + 40, by + 7, P["GD2"], P["GD4"], f == bi or f == 3)
+            draw_led(d, ox + 45, by + 7, P["RD2"], P["RD3"], f == (bi + 1) % 4)
+
+        # Glowing side power rails
+        rail_c = P["CY2"] if f % 2 == 0 else P["CY1"]
+        d.line([(ox + 11, 9), (ox + 11, 53)], fill=rail_c)
+        d.line([(ox + 52, 9), (ox + 52, 53)], fill=rail_c)
+
+    save_png(sheet, "sprites/rig_asic_rack.png")
+
+
+def generate_rig_quantum_cryo():
+    """64x64 x 4 frames: Cryo-Quantum Liquid-Cooled Mining Core."""
+    sheet = Image.new("RGBA", (256, 64), P["T"])
+    d = ImageDraw.Draw(sheet)
+
+    for f in range(4):
+        ox = f * 64
+        d.ellipse([ox + 8, 54, ox + 55, 62], fill=(4, 18, 30, 195))
+        # Pedestal base
+        draw_bevel_box(d, ox + 10, 44, 44, 14, P["SLATE1"], P["STEEL"], P["SLATE0"])
+        # Top cap
+        draw_bevel_box(d, ox + 12, 6, 40, 9, P["SLATE1"], P["STEEL"], P["SLATE0"])
+        # Side cryo pipes
+        draw_bevel_box(d, ox + 10, 14, 5, 31, P["SLATE2"], P["STEEL"], P["SLATE0"])
+        draw_bevel_box(d, ox + 49, 14, 5, 31, P["SLATE2"], P["STEEL"], P["SLATE0"])
+        d.line([(ox + 12, 16), (ox + 12, 42)], fill=P["CY2"])
+        d.line([(ox + 51, 16), (ox + 51, 42)], fill=P["CY2"])
+
+        # Liquid cryo glass tank
+        draw_rect(d, ox + 16, 15, 32, 29, P["CY0"], P["OUT"])
+        draw_rect(d, ox + 17, 16, 30, 27, P["CY1"])
+        # Glass vertical specular highlight
+        d.line([(ox + 19, 17), (ox + 19, 41)], fill=P["CY3"])
+        d.line([(ox + 20, 17), (ox + 20, 35)], fill=P["CY2"])
+
+        # Floating golden quantum core (bobs up/down & pulses)
+        bob = [0, -1, 0, 1][f]
+        cy = 29 + bob
+        # Energy ring
+        ring_c = P["GD3"] if f % 2 == 0 else P["CY3"]
+        d.ellipse([ox + 23, cy - 7, ox + 41, cy + 7], outline=ring_c)
+        # Core hexagon/diamond
+        draw_bevel_box(d, ox + 26, cy - 5, 12, 10, P["GD2"], P["GD4"], P["GD1"])
+        d.rectangle([ox + 29, cy - 2, ox + 34, cy + 2], fill=P["WHITE"] if f % 2 == 0 else P["GD3"])
+
+        # Rising cryo bubbles
+        bubbles = [(23, (40 - f * 6)), (40, (36 - f * 5)), (35, (42 - f * 7)), (26, (28 - f * 4))]
+        for bx, by in bubbles:
+            by_wrap = 17 + ((by - 17) % 24)
+            d.rectangle([ox + bx, by_wrap, ox + bx + 1, by_wrap + 1], fill=P["CY3"])
+
+        # Pedestal telemetry LEDs
+        for li in range(6):
+            lx = ox + 15 + li * 6
+            draw_led(d, lx, 49, P["CY2"], P["CY3"], (li + f) % 2 == 0)
+            draw_led(d, lx, 53, P["GD2"], P["GD4"], (li + f) % 3 == 0)
+
+    save_png(sheet, "sprites/rig_quantum_cryo.png")
+
+
+def generate_rig_asic_rental():
+    """64x64 x 4 frames: Overclocked 24h Rental ASIC Pod (Gold & Neon Magenta/Cyan)."""
+    sheet = Image.new("RGBA", (256, 64), P["T"])
+    d = ImageDraw.Draw(sheet)
+
+    for f in range(4):
+        ox = f * 64
+        d.ellipse([ox + 8, 54, ox + 55, 62], fill=(20, 4, 24, 185))
+        # Armored gold-trimmed ASIC pod
+        draw_bevel_box(d, ox + 9, 12, 46, 44, P["SLATE0"], P["GD2"], P["DARK"])
+        draw_rect(d, ox + 12, 15, 40, 38, P["SLATE1"], P["OUT"])
+
+        # Top overclocking capacitor coils
+        for cx in [16, 26, 36, 46]:
+            draw_rect(d, ox + cx - 2, 7, 5, 6, P["COP1"], P["OUT"])
+            spark = P["MG3"] if (f + cx) % 2 == 0 else P["CY3"]
+            d.line([(ox + cx, 5), (ox + cx, 8)], fill=spark)
+
+        # Dual turbo intake fans
+        draw_pixel_fan(d, ox + 23, 28, 8, f, blade_col=P["MG2"], hub_col=P["GD3"])
+        draw_pixel_fan(d, ox + 41, 28, 8, (f + 2) % 4, blade_col=P["CY2"], hub_col=P["GD3"])
+
+        # High-voltage neon strobe bar
+        draw_rect(d, ox + 14, 41, 36, 9, P["DARK"], P["OUT"])
+        for si in range(8):
+            sx = ox + 16 + si * 4
+            active = ((si - f) % 4) in (0, 1)
+            col = P["MG2"] if si < 4 else P["CY2"]
+            hi = P["MG3"] if si < 4 else P["CY3"]
+            draw_led(d, sx, 43, col, hi, active)
+            draw_led(d, sx, 47, P["GD2"], P["GD4"], not active)
+
+    save_png(sheet, "sprites/rig_asic_rental.png")
+
+
+def generate_smoke_overheat():
+    """6 frames of 48x48 rising pixel smoke clouds + hot orange/red sparks."""
+    sheet = Image.new("RGBA", (48 * 6, 48), P["T"])
+    d = ImageDraw.Draw(sheet)
+
+    for f in range(6):
+        ox = f * 48
+        # Rising smoke puffs (3 staggered puffs)
+        for pi in range(3):
+            t = ((f + pi * 2) % 6) / 5.0
+            y = int(40 - t * 32)
+            x = ox + 24 + int(math.sin((f + pi) * 1.4) * (4 + t * 6))
+            rad = int(4 + t * 6)
+            alpha = int(210 * (1.0 - t * 0.72))
+            c_dark = (40, 44, 62, alpha)
+            c_mid = (92, 98, 122, alpha)
+            c_hi = (156, 162, 186, max(40, alpha - 20))
+            d.ellipse([x - rad, y - rad, x + rad, y + rad], fill=c_dark)
+            d.ellipse([x - rad + 2, y - rad + 1, x + rad - 1, y + rad - 2], fill=c_mid)
+            d.ellipse([x - rad + 3, y - rad + 2, x + rad - 3, y + rad - 4], fill=c_hi)
+
+        # Hot red/amber pixel sparks
+        spark_positions = [
+            (18 + (f * 3) % 14, 38 - f * 5),
+            (30 - (f * 2) % 12, 34 - ((f + 2) % 6) * 5),
+            (22 + (f * 5) % 10, 42 - ((f + 4) % 6) * 5),
+        ]
+        for sx, sy in spark_positions:
+            if 4 <= sy <= 44:
+                d.rectangle([ox + sx, sy, ox + sx + 1, sy + 1], fill=P["GD3"])
+                d.point((ox + sx, sy + 2), fill=P["RD2"])
+
+    save_png(sheet, "sprites/smoke_overheat.png")
+
+
+def generate_coin_spin_and_icon():
+    """8-frame 32x32 spinning golden Bitocoin sprite sheet + standalone 32x32 icon."""
+    sheet = Image.new("RGBA", (32 * 8, 32), P["T"])
+    d = ImageDraw.Draw(sheet)
+
+    widths = [24, 20, 14, 6, 4, 6, 14, 20]
+    for f, cw in enumerate(widths):
+        ox = f * 32
+        cx, cy = ox + 16, 16
+        rx = cw // 2
+        ry = 12
+
+        # Outer dark outline
+        d.ellipse([cx - rx - 1, cy - ry - 1, cx + rx + 1, cy + ry + 1], fill=P["OUT"])
+        # Edge rim (3D thickness when rotated)
+        if cw < 24:
+            d.ellipse([cx - rx + 1, cy - ry, cx + rx + 1, cy + ry], fill=P["GD1"])
+        # Main gold face
+        d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=P["GD2"])
+        # Inner bevel ring
+        if rx >= 5:
+            d.ellipse([cx - rx + 2, cy - ry + 2, cx + rx - 2, cy + ry - 2], fill=P["GD3"], outline=P["GD1"])
+            d.ellipse([cx - rx + 3, cy - ry + 3, cx + rx - 3, cy + ry - 3], fill=P["GD2"])
+            # Top-left shine arc
+            d.arc([cx - rx + 2, cy - ry + 2, cx + rx - 2, cy + ry - 2], start=200, end=290, fill=P["GD4"])
+        else:
+            # Thin edge highlight
+            d.line([(cx, cy - ry + 2), (cx, cy + ry - 2)], fill=P["GD4"])
+
+        # Crisp pixel 'B' emblem when wide enough
+        if rx >= 7:
+            bx = cx - 3
+            # Vertical bars of B
+            d.line([(bx, cy - 5), (bx, cy + 5)], fill=P["GD0"])
+            d.line([(bx + 1, cy - 5), (bx + 1, cy + 5)], fill=P["GD4"])
+            # Top/mid/bottom horizontals
+            for by_off in (-4, 0, 4):
+                d.line([(bx, cy + by_off), (bx + 4, cy + by_off)], fill=P["GD4"])
+            # Loops
+            d.line([(bx + 5, cy - 3), (bx + 5, cy - 1)], fill=P["GD4"])
+            d.line([(bx + 5, cy + 1), (bx + 5, cy + 3)], fill=P["GD4"])
+            # Crypto vertical ticks
+            d.point((bx + 2, cy - 6), fill=P["GD4"])
+            d.point((bx + 2, cy + 6), fill=P["GD4"])
+
+        # Sparkle twinkle on frames 0 and 4
+        if f in (0, 1):
+            d.line([(ox + 6, 6), (ox + 10, 6)], fill=P["WHITE"])
+            d.line([(ox + 8, 4), (ox + 8, 8)], fill=P["WHITE"])
+
+    save_png(sheet, "sprites/coin_spin.png")
+
+    # Standalone bitocoin icon = frame 0
+    icon = sheet.crop((0, 0, 32, 32))
+    save_png(icon, "icons/bitocoin.png")
+
+
+def generate_icons():
+    print("3. Generating crisp 32x32 16-bit pixel art icons...")
+
+    # 1) Hash icon (electric cyan chip + # symbol)
+    img = Image.new("RGBA", (32, 32), P["T"])
+    d = ImageDraw.Draw(img)
+    # Chip pins
+    for p in (8, 13, 18, 23):
+        d.rectangle([p, 2, p + 1, 6], fill=P["STEEL"])
+        d.rectangle([p, 25, p + 1, 29], fill=P["STEEL"])
+        d.rectangle([2, p, 6, p + 1], fill=P["STEEL"])
+        d.rectangle([25, p, 29, p + 1], fill=P["STEEL"])
+    draw_bevel_box(d, 5, 5, 22, 22, P["SLATE0"], P["CY2"], P["DARK"])
+    draw_rect(d, 8, 8, 16, 16, P["CY0"], P["OUT"])
+    # Glowing '#' hash symbol
+    for x in (12, 18):
+        d.rectangle([x, 10, x + 1, 21], fill=P["CY3"])
+    for y in (13, 18):
+        d.rectangle([10, y, 21, y + 1], fill=P["CY2"])
+    d.point((12, 13), fill=P["WHITE"])
+    d.point((18, 18), fill=P["WHITE"])
+    save_png(img, "icons/hash.png")
+
+    # 2) Cooling Fan icon (standalone + 4-frame spinning sheet)
+    fan_sheet = Image.new("RGBA", (128, 32), P["T"])
+    fd = ImageDraw.Draw(fan_sheet)
+    for f in range(4):
+        ox = f * 32
+        draw_bevel_box(fd, ox + 2, 2, 28, 28, P["SLATE1"], P["SLATE3"], P["SLATE0"])
+        # Corner bolts
+        for bx, by in [(4, 4), (26, 4), (4, 26), (26, 26)]:
+            fd.rectangle([ox + bx, by, ox + bx + 1, by + 1], fill=P["STEEL"])
+        draw_pixel_fan(fd, ox + 16, 16, 10, f, blade_col=P["CY2"], hub_col=P["CY3"])
+    save_png(fan_sheet, "sprites/fan_spin_sheet.png")
+    save_png(fan_sheet.crop((0, 0, 32, 32)), "icons/fan_cooling.png")
+
+    # 3) Staking Lock icon (Golden & Cyan Cryptographic Padlock)
+    img = Image.new("RGBA", (32, 32), P["T"])
+    d = ImageDraw.Draw(img)
+    # Shackle arc
+    d.arc([8, 3, 24, 19], start=180, end=360, fill=P["OUT"], width=5)
+    d.arc([9, 4, 23, 18], start=180, end=360, fill=P["STEEL"], width=3)
+    d.arc([10, 5, 22, 17], start=180, end=360, fill=P["CY3"], width=1)
+    d.rectangle([8, 11, 12, 16], fill=P["STEEL"], outline=P["OUT"])
+    d.rectangle([20, 11, 24, 16], fill=P["STEEL"], outline=P["OUT"])
+    # Lock body
+    draw_bevel_box(d, 5, 14, 22, 15, P["GD2"], P["GD4"], P["GD1"])
+    draw_rect(d, 8, 17, 16, 9, P["SLATE0"], P["GD0"])
+    # Glowing cyan keyhole
+    d.ellipse([14, 18, 18, 22], fill=P["CY3"])
+    d.rectangle([15, 21, 17, 25], fill=P["CY2"])
+    save_png(img, "icons/staking_lock.png")
+
+    # 4) Thermometer icon
+    img = Image.new("RGBA", (32, 32), P["T"])
+    d = ImageDraw.Draw(img)
+    # Outer glass tube
+    d.rounded_rectangle([11, 3, 21, 22], radius=4, fill=P["SLATE1"], outline=P["OUT"])
+    d.ellipse([8, 17, 24, 30], fill=P["SLATE1"], outline=P["OUT"])
+    # Inner channel
+    d.rectangle([14, 6, 18, 22], fill=P["DARK"])
+    # Red mercury fill
+    d.rectangle([14, 11, 18, 22], fill=P["RD2"])
+    d.ellipse([10, 19, 22, 28], fill=P["RD2"])
+    d.ellipse([12, 20, 16, 24], fill=P["RD3"])
+    # Tick marks
+    for ty in (8, 12, 16):
+        d.line([(20, ty), (23, ty)], fill=P["STEEL"])
+    save_png(img, "icons/thermometer.png")
+
+    # 5) ASIC Rental Bolt icon
+    img = Image.new("RGBA", (32, 32), P["T"])
+    d = ImageDraw.Draw(img)
+    draw_bevel_box(d, 4, 4, 24, 24, P["SLATE0"], P["MG2"], P["DARK"])
+    bolt = [(18, 6), (10, 17), (16, 17), (13, 26), (22, 14), (16, 14)]
+    d.polygon(bolt, fill=P["GD3"], outline=P["OUT"])
+    d.line([(17, 8), (12, 16)], fill=P["WHITE"])
+    save_png(img, "icons/asic_bolt.png")
+
+    # 6) Shop Gem / IAP Pack icon
+    img = Image.new("RGBA", (32, 32), P["T"])
+    d = ImageDraw.Draw(img)
+    gem_outer = [(16, 3), (27, 12), (16, 29), (5, 12)]
+    d.polygon(gem_outer, fill=P["CY2"], outline=P["OUT"])
+    d.polygon([(16, 4), (25, 12), (16, 14), (7, 12)], fill=P["CY3"])
+    d.polygon([(16, 14), (25, 12), (16, 27)], fill=P["CY1"])
+    d.polygon([(16, 14), (7, 12), (16, 27)], fill=P["CY2"])
+    d.line([(11, 8), (15, 6)], fill=P["WHITE"])
+    save_png(img, "icons/shop_gem.png")
+
+    # 7) Hardware GPU Icon
+    img = Image.new("RGBA", (32, 32), P["T"])
+    d = ImageDraw.Draw(img)
+    draw_bevel_box(d, 3, 8, 26, 16, P["SLATE1"], P["STEEL"], P["SLATE0"])
+    draw_pixel_fan(d, 11, 16, 5, 0, blade_col=P["GR2"])
+    draw_pixel_fan(d, 22, 16, 5, 2, blade_col=P["GR2"])
+    d.rectangle([7, 24, 23, 27], fill=P["GD2"], outline=P["OUT"])
+    d.line([(5, 10), (26, 10)], fill=P["CY2"])
+    save_png(img, "icons/hardware_gpu.png")
+
+    # 8) Sound On & Sound Off icons
+    for on in (True, False):
+        img = Image.new("RGBA", (32, 32), P["T"])
+        d = ImageDraw.Draw(img)
+        d.polygon([(6, 12), (12, 12), (18, 6), (18, 26), (12, 20), (6, 20)], fill=P["CY2"] if on else P["SLATE2"], outline=P["OUT"])
+        d.rectangle([7, 13, 12, 19], fill=P["CY3"] if on else P["SLATE3"])
+        if on:
+            d.arc([16, 10, 23, 22], start=-50, end=50, fill=P["GR2"], width=2)
+            d.arc([19, 6, 28, 26], start=-55, end=55, fill=P["CY3"], width=2)
+        else:
+            d.line([(21, 11), (28, 21)], fill=P["RD2"], width=2)
+            d.line([(28, 11), (21, 21)], fill=P["RD2"], width=2)
+        save_png(img, "icons/sound_on.png" if on else "icons/sound_off.png")
+
+
+def generate_cosmetics():
+    print("4. Generating 48x48 pixel art cosmetic room decorations...")
+
+    # 1) Cyber Neon Bonsai Plant
+    img = Image.new("RGBA", (48, 48), P["T"])
+    d = ImageDraw.Draw(img)
+    # Pot
+    draw_bevel_box(d, 14, 32, 20, 12, P["SLATE1"], P["STEEL"], P["SLATE0"])
+    d.line([(16, 36), (31, 36)], fill=P["CY2"])
+    # Trunk
+    d.line([(24, 32), (22, 22), (26, 15)], fill=P["COP1"], width=3)
+    d.line([(22, 24), (15, 20)], fill=P["COP2"], width=2)
+    # Neon foliage clouds
+    for fx, fy, rx, ry, col in [
+        (14, 18, 7, 5, P["GR1"]), (14, 17, 6, 4, P["GR2"]),
+        (26, 13, 9, 6, P["GR1"]), (26, 12, 8, 5, P["GR2"]),
+        (33, 20, 6, 4, P["CY1"]), (33, 19, 5, 3, P["CY2"]),
+    ]:
+        d.ellipse([fx - rx, fy - ry, fx + rx, fy + ry], fill=col, outline=P["OUT"])
+    d.point((24, 10), fill=P["GR3"])
+    d.point((13, 16), fill=P["GR3"])
+    save_png(img, "cosmetics/cosmetic_plant.png")
+
+    # 2) Retro Pixel Poster ("TO THE MOON" rocket pixel art)
+    img = Image.new("RGBA", (48, 48), P["T"])
+    d = ImageDraw.Draw(img)
+    draw_bevel_box(d, 8, 4, 32, 40, P["DARK"], P["CY2"], P["SLATE0"])
+    # Starry sky
+    for sx, sy in [(13, 10), (34, 9), (15, 24), (33, 28), (29, 14)]:
+        d.point((sx, sy), fill=P["GD4"])
+    # Moon
+    d.ellipse([26, 8, 35, 17], fill=P["GD3"], outline=P["GD1"])
+    # Pixel rocket
+    d.polygon([(20, 16), (25, 24), (15, 24)], fill=P["WHITE"], outline=P["OUT"])
+    draw_rect(d, 16, 24, 9, 10, P["STEEL"], P["OUT"])
+    d.rectangle([19, 26, 22, 29], fill=P["CY2"])
+    # Thruster flame
+    d.polygon([(17, 34), (24, 34), (20, 41)], fill=P["RD2"])
+    d.polygon([(18, 34), (23, 34), (20, 38)], fill=P["GD3"])
+    save_png(img, "cosmetics/cosmetic_poster.png")
+
+    # 3) Lucky Pixel Cyber-Cat
+    img = Image.new("RGBA", (48, 48), P["T"])
+    d = ImageDraw.Draw(img)
+    # Cushion
+    d.ellipse([10, 35, 38, 44], fill=P["RD1"], outline=P["OUT"])
+    d.ellipse([12, 36, 36, 42], fill=P["RD2"])
+    # Body
+    d.ellipse([14, 22, 34, 40], fill=P["GD3"], outline=P["OUT"])
+    # Head
+    d.ellipse([15, 11, 33, 27], fill=P["GD3"], outline=P["OUT"])
+    # Ears
+    d.polygon([(16, 15), (15, 6), (22, 12)], fill=P["GD2"], outline=P["OUT"])
+    d.polygon([(32, 15), (33, 6), (26, 12)], fill=P["GD2"], outline=P["OUT"])
+    # Cyber visor eyes
+    draw_rect(d, 17, 16, 14, 5, P["DARK"], P["OUT"])
+    d.line([(18, 18), (29, 18)], fill=P["CY3"])
+    # Collar + Bitocoin bell
+    d.line([(17, 26), (31, 26)], fill=P["RD2"], width=2)
+    d.ellipse([22, 26, 26, 30], fill=P["GD4"], outline=P["OUT"])
+    # Raised lucky paw
+    d.ellipse([30, 18, 37, 26], fill=P["GD4"], outline=P["OUT"])
+    save_png(img, "cosmetics/cosmetic_cat.png")
+
+    # 4) Neon "HODL" Wall Sign
+    img = Image.new("RGBA", (48, 48), P["T"])
+    d = ImageDraw.Draw(img)
+    draw_bevel_box(d, 3, 13, 42, 22, P["DARK"], P["MG2"], P["SLATE0"])
+    draw_rect(d, 5, 15, 38, 18, P["OUT"])
+    # Pixel letters H O D L in bright neon cyan/magenta
+    # H
+    d.line([(8, 18), (8, 29)], fill=P["CY3"], width=2)
+    d.line([(14, 18), (14, 29)], fill=P["CY3"], width=2)
+    d.line([(8, 23), (14, 23)], fill=P["CY2"], width=2)
+    # O
+    d.rectangle([18, 18, 24, 29], outline=P["MG3"], width=2)
+    # D
+    d.line([(28, 18), (28, 29)], fill=P["GD3"], width=2)
+    d.line([(28, 18), (32, 18)], fill=P["GD3"], width=2)
+    d.line([(28, 29), (32, 29)], fill=P["GD3"], width=2)
+    d.line([(33, 20), (33, 27)], fill=P["GD2"], width=2)
+    # L
+    d.line([(37, 18), (37, 29)], fill=P["GR2"], width=2)
+    d.line([(37, 29), (41, 29)], fill=P["GR2"], width=2)
+    save_png(img, "cosmetics/cosmetic_led_sign.png")
+
+    # 5) Golden Bitocoin Trophy
+    img = Image.new("RGBA", (48, 48), P["T"])
+    d = ImageDraw.Draw(img)
+    draw_bevel_box(d, 13, 36, 22, 8, P["SLATE1"], P["STEEL"], P["DARK"])
+    draw_rect(d, 21, 28, 6, 9, P["GD1"], P["OUT"])
+    # Cup
+    d.polygon([(12, 10), (36, 10), (31, 28), (17, 28)], fill=P["GD2"], outline=P["OUT"])
+    d.line([(16, 12), (19, 26)], fill=P["GD4"], width=2)
+    # Handles
+    d.arc([7, 12, 16, 24], start=90, end=270, fill=P["GD3"], width=2)
+    d.arc([32, 12, 41, 24], start=-90, end=90, fill=P["GD3"], width=2)
+    # Center cyan gem
+    d.polygon([(24, 14), (28, 19), (24, 24), (20, 19)], fill=P["CY3"], outline=P["OUT"])
+    save_png(img, "cosmetics/cosmetic_trophy.png")
+
+    # 6) Mini Retro Arcade Cabinet
+    img = Image.new("RGBA", (48, 48), P["T"])
+    d = ImageDraw.Draw(img)
+    draw_bevel_box(d, 11, 5, 26, 40, P["SLATE1"], P["SLATE3"], P["DARK"])
+    # Marquee
+    draw_rect(d, 13, 7, 22, 6, P["MG2"], P["OUT"])
+    d.line([(15, 10), (33, 10)], fill=P["GD4"])
+    # CRT screen
+    draw_rect(d, 14, 15, 20, 13, P["CY0"], P["OUT"])
+    d.rectangle([16, 17, 31, 25], fill=P["DARK"])
+    d.rectangle([18, 21, 21, 23], fill=P["GR2"])
+    d.rectangle([26, 18, 29, 20], fill=P["CY3"])
+    # Joystick deck
+    draw_bevel_box(d, 10, 29, 28, 5, P["SLATE2"], P["STEEL"], P["SLATE0"])
+    d.line([(16, 26), (16, 30)], fill=P["STEEL"])
+    d.ellipse([14, 24, 18, 28], fill=P["RD2"])
+    d.point((25, 31), fill=P["CY3"])
+    d.point((28, 31), fill=P["GD3"])
+    # Coin door
+    draw_rect(d, 18, 36, 12, 7, P["SLATE0"], P["OUT"])
+    d.rectangle([20, 38, 22, 41], fill=P["RD2"])
+    d.rectangle([25, 38, 27, 41], fill=P["RD2"])
+    save_png(img, "cosmetics/cosmetic_arcade.png")
+
+
+def generate_contact_sheet():
+    """Creates a scratch preview collage to visually verify all generated sprites & icons."""
+    scratch_dir = os.path.join(ARTIFACTS_DIR, "scratch")
+    os.makedirs(scratch_dir, exist_ok=True)
+    canvas = Image.new("RGBA", (540, 560), hex_rgba("#090b18"))
+    y = 12
+    for fname in [
+        "sprites/rig_gpu_starter.png",
+        "sprites/rig_gpu_pro.png",
+        "sprites/rig_asic_rack.png",
+        "sprites/rig_quantum_cryo.png",
+        "sprites/rig_asic_rental.png",
+        "sprites/smoke_overheat.png",
+        "sprites/coin_spin.png",
+    ]:
+        im = Image.open(os.path.join(ASSETS_DIR, fname)).convert("RGBA")
+        canvas.paste(im, (12, y), im)
+        y += im.height + 8
+
+    # Paste icons & cosmetics on right column
+    iy = 12
+    ix = 320
+    for fname in [
+        "icons/bitocoin.png", "icons/hash.png", "icons/fan_cooling.png",
+        "icons/staking_lock.png", "icons/thermometer.png", "icons/asic_bolt.png",
+        "icons/shop_gem.png", "icons/hardware_gpu.png", "icons/sound_on.png", "icons/sound_off.png",
+    ]:
+        im = Image.open(os.path.join(ASSETS_DIR, fname)).convert("RGBA")
+        canvas.paste(im, (ix, iy), im)
+        ix += 40
+        if ix > 490:
+            ix = 320
+            iy += 40
+
+    iy += 50
+    ix = 320
+    for fname in [
+        "cosmetics/cosmetic_plant.png", "cosmetics/cosmetic_poster.png",
+        "cosmetics/cosmetic_cat.png", "cosmetics/cosmetic_led_sign.png",
+        "cosmetics/cosmetic_trophy.png", "cosmetics/cosmetic_arcade.png",
+    ]:
+        im = Image.open(os.path.join(ASSETS_DIR, fname)).convert("RGBA")
+        canvas.paste(im, (ix, iy), im)
+        ix += 56
+        if ix > 470:
+            ix = 320
+            iy += 56
+
+    logo = Image.open(os.path.join(ASSETS_DIR, "ui/logo_vitogranja.png")).convert("RGBA")
+    logo_sm = logo.resize((200, int(logo.height * 200 / logo.width)), Image.Resampling.NEAREST)
+    canvas.paste(logo_sm, (320, iy + 20), logo_sm)
+
+    out_path = os.path.join(scratch_dir, "asset_contact_sheet.png")
+    canvas.save(out_path)
+    print(f"  [PREVIEW] Contact sheet saved to {out_path}")
+
+
+if __name__ == "__main__":
+    process_backgrounds()
+    process_logo()
+    generate_rig_gpu_starter()
+    generate_rig_gpu_pro()
+    generate_rig_asic_rack()
+    generate_rig_quantum_cryo()
+    generate_rig_asic_rental()
+    generate_smoke_overheat()
+    generate_coin_spin_and_icon()
+    generate_icons()
+    generate_cosmetics()
+    generate_contact_sheet()
+    print("All Vitogranja pixel art assets generated successfully!")

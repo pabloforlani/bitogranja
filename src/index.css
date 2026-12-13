@@ -1,0 +1,178 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --vg-bg: #070812;
+    --vg-panel: #0e1326;
+    --vg-panel-alt: #141c36;
+    --vg-border: #2a3b66;
+    --vg-cyan: #12d6f5;
+    --vg-green: #24f58c;
+    --vg-gold: #f5aa14;
+    --vg-red: #ff3355;
+    --vg-magenta: #ff33c4;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #04050c;
+    color: #e6f7ff;
+    font-family: 'Silkscreen', monospace;
+    overflow: hidden;
+  }
+}
+
+.font-pixel-title {
+  font-family: 'Press Start 2P', monospace;
+}
+
+.font-pixel-ui {
+  font-family: 'Silkscreen', monospace;
+}
+
+.font-pixel-term {
+  font-family: 'VT323', monospace;
+}
+
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Authentic 16-bit RPG / Arcade Beveled Panel */
+.pixel-panel {
+  background-color: #0d1226;
+  border: 2px solid #2c3e6b;
+  box-shadow:
+    inset 0 2px 0 rgba(141, 163, 204, 0.22),
+    inset 0 -2px 0 rgba(4, 6, 16, 0.8),
+    0 4px 0 rgba(4, 6, 16, 0.75);
+}
+
+.pixel-panel-dark {
+  background-color: rgba(8, 11, 24, 0.88);
+  border: 2px solid #243359;
+  box-shadow:
+    inset 0 2px 0 rgba(120, 150, 210, 0.14),
+    inset 0 -2px 0 rgba(2, 4, 12, 0.85);
+}
+
+/* Tactile 16-bit Pixel Push Button */
+.pixel-btn {
+  position: relative;
+  border: 2px solid #060812;
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.42),
+    0 4px 0 #060812;
+  transition: transform 70ms ease, filter 100ms ease;
+  cursor: pointer;
+}
+
+.pixel-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 1px 0 #060812;
+}
+
+.pixel-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.4);
+}
+
+/* Subtle CRT scanlines overlay for 16-bit monitor depth */
+.crt-scanlines {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.14) 3px,
+    rgba(0, 0, 0, 0.14) 4px
+  );
+  pointer-events: none;
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes floatUpFade {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, 0px) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -44px) scale(1.1);
+  }
+}
+
+@keyframes overheatPulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 24px rgba(255, 51, 85, 0.25);
+  }
+  50% {
+    box-shadow: inset 0 0 46px rgba(255, 51, 85, 0.65);
+  }
+}
+
+@keyframes rigShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-1px);
+  }
+  75% {
+    transform: translateX(1px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 2.6s ease-in-out infinite;
+}
+
+.animate-float-up {
+  animation: floatUpFade 0.85s ease-out forwards;
+}
+
+.animate-overheat {
+  animation: overheatPulse 0.85s ease-in-out infinite;
+}
+
+.animate-rig-shake {
+  animation: rigShake 0.22s linear infinite;
+}
+
+/* Custom sleek pixel scrollbar for bottom store drawer */
+.pixel-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.pixel-scroll::-webkit-scrollbar-track {
+  background: #080b18;
+}
+.pixel-scroll::-webkit-scrollbar-thumb {
+  background: #2c3e6b;
+  border: 1px solid #060812;
+}

@@ -35,7 +35,7 @@ export interface ToastNotice {
   tone: 'info' | 'success' | 'warning' | 'error';
 }
 
-export function useVitogranjaGame(simulationActive: boolean) {
+export function useBitogranjaGame(simulationActive: boolean) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [state, setState] = useState<GameState>(() => createInitialGameState());
   const [hydrated, setHydrated] = useState(false);

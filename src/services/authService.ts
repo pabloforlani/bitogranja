@@ -1,7 +1,7 @@
 import type { AuthUser } from '../models/game';
 import type { IAuthService } from './contracts';
 
-const PLAYER_ID_KEY = 'vitogranja_player_uid';
+const PLAYER_ID_KEY = 'bitogranja_player_uid';
 
 /**
  * Local Guest Authentication Service.
@@ -16,11 +16,11 @@ export class LocalGuestAuthService implements IAuthService {
     try {
       uid = localStorage.getItem(PLAYER_ID_KEY) ?? '';
       if (!uid) {
-        uid = `vito_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+        uid = `bito_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
         localStorage.setItem(PLAYER_ID_KEY, uid);
       }
     } catch {
-      uid = 'vito_offline_guest';
+      uid = 'bito_offline_guest';
     }
 
     return {

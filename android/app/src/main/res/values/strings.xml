@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Vitogranja</string>
-    <string name="title_activity_main">Vitogranja</string>
-    <string name="package_name">com.vitogranja.miner</string>
-    <string name="custom_url_scheme">com.vitogranja.miner</string>
+    <string name="app_name">Bitogranja</string>
+    <string name="title_activity_main">Bitogranja</string>
+    <string name="package_name">com.bitogranja.miner</string>
+    <string name="custom_url_scheme">com.bitogranja.miner</string>
 </resources>

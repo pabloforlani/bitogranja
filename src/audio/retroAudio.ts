@@ -1,11 +1,11 @@
 /**
- * Vitogranja Retro 16-bit Audio Synthesizer (Pure Web Audio API).
+ * Bitogranja Retro 16-bit Audio Synthesizer (Pure Web Audio API).
  * Zero external MP3/audio files required.
  * Synthesizes metallic coin "plin", cooling gusts, alerts, UI ticks,
  * and a soft dark-neon chiptune background loop with mute control.
  */
 
-const MUTE_STORAGE_KEY = 'vitogranja_audio_muted';
+const MUTE_STORAGE_KEY = 'bitogranja_audio_muted';
 
 class RetroAudioEngine {
   private ctx: AudioContext | null = null;

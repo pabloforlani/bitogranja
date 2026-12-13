@@ -1,4 +1,4 @@
-package com.vitogranja.miner;
+package com.bitogranja.miner;
 
 import com.getcapacitor.BridgeActivity;
 

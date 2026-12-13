@@ -2,7 +2,7 @@ import { applyOfflineProgress, createInitialGameState, SAVE_VERSION } from '../e
 import type { GameState, OfflineEarningsSummary } from '../models/game';
 import type { IPersistenceService } from './contracts';
 
-const SAVE_STORAGE_KEY = 'vitogranja_save_v1';
+const SAVE_STORAGE_KEY = 'bitogranja_save_v1';
 
 /**
  * Automatic localStorage persistence with schema normalization & offline calculation.

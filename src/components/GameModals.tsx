@@ -129,7 +129,7 @@ export const SystemInfoModal: React.FC<SystemInfoModalProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (window.confirm('¿Reiniciar todo tu progreso local de Vitogranja?')) {
+                if (window.confirm('¿Reiniciar todo tu progreso local de Bitogranja?')) {
                   onReset();
                   onClose();
                 }

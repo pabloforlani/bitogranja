@@ -10,11 +10,11 @@ const TERMINAL_STEPS = [
   { threshold: 22, text: 'Conectando nodos...' },
   { threshold: 48, text: 'Sincronizando cadena Bitocoin...' },
   { threshold: 72, text: 'Calibrando sensores térmicos...' },
-  { threshold: 92, text: '¡Nodos listos! Iniciando Vitogranja...' },
+  { threshold: 92, text: '¡Nodos listos! Iniciando Bitogranja...' },
 ];
 
 const PRELOAD_ASSETS = [
-  './assets/ui/logo_vitogranja.png',
+  './assets/ui/logo_bitogranja.png',
   './assets/backgrounds/bg_tier1_gamer.png',
   './assets/backgrounds/bg_tier2_garage.png',
   './assets/backgrounds/bg_tier3_warehouse.png',

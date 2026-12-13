@@ -1,4 +1,4 @@
-# Vitogranja — Simulador Retro 16-Bit de Minado Cripto
+# Bitogranja — Simulador Retro 16-Bit de Minado Cripto
 
 Simulador vertical de granja de minado cripto en estilo **pixel art retro de 16 bits** (paleta neón oscura), construido con **React**, **TypeScript**, **Tailwind CSS v4** y **Capacitor** listo para compilar a **Android**.
 
@@ -10,7 +10,7 @@ Simulador vertical de granja de minado cripto en estilo **pixel art retro de 16 
   - Íconos pixel art optimizados (`bitocoin`, `hash`, `fan_cooling`, `staking_lock`, `thermometer`, `asic_bolt`, `shop_gem`, `hardware_gpu`, `sound_on/off`) y 6 decoraciones cosméticas colocables en la sala.
 - **Presentación & Audio Sintetizado (Web Audio API)**:
   - Pantalla de carga negra con moneda de Bitocoin girando y barra de progreso estilo terminal retro (`"Conectando nodos..."`).
-  - Pantalla de título con rigs trabajando en vivo, logo pixel art de Vitogranja y botón **Empezar**.
+  - Pantalla de título con rigs trabajando en vivo, logo pixel art de Bitogranja y botón **Empezar**.
   - Motor de audio retro (`src/audio/retroAudio.ts`) 100% Web Audio API sin archivos MP3 externos: sonido metálico de moneda ("plin"), efectos térmicos/upgrade y melodía chiptune suave con botón de silencio.
 - **Core Loop & Tienda de 3 Pestañas**:
   - Minería automática en Hashes (`MH/s` → `GH/s` → `TH/s`) convertidos a **Bitocoins (BTO)**.

@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.vitogranja.miner',
-  appName: 'Vitogranja',
+  appId: 'com.bitogranja.miner',
+  appName: 'Bitogranja',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

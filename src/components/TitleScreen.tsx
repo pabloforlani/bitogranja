@@ -59,11 +59,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       <main className="relative z-20 flex flex-1 flex-col items-center justify-center px-5">
         <div className="animate-float-slow mb-3 flex flex-col items-center">
           <img
-            src="./assets/ui/logo_vitogranja.png"
-            alt="Vitogranja"
+            src="./assets/ui/logo_bitogranja.png"
+            alt="Bitogranja"
             className="pixelated w-full max-w-[320px] drop-shadow-[0_8px_0_rgba(6,8,18,0.95)]"
           />
-          <h1 className="sr-only">Vitogranja — Simulador Retro de Granja de Minado Cripto</h1>
+          <h1 className="sr-only">Bitogranja — Simulador Retro de Granja de Minado Cripto</h1>
           <p className="mt-2 bg-[#070812]/80 px-3 py-1 font-pixel-ui text-[11px] tracking-widest text-[#99f6ff] border border-[#12d6f5]/40">
             SIMULADOR DE MINADO CRIPTO
           </p>

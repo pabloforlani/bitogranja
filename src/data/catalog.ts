@@ -174,7 +174,7 @@ export const ASIC_RENTAL_CATALOG: AsicRentalDef[] = [
   },
   {
     id: 'asic_hyper_24h',
-    name: 'VitoHash X900 Pro',
+    name: 'BitoHash X900 Pro',
     description: 'Módulo ASIC industrial en nube dedicado por 24h con refrigeración parcial.',
     spritePath: './assets/sprites/rig_asic_rental.png',
     hashrateMhs: 48000, // 48 GH/s
@@ -243,7 +243,7 @@ export const STAKING_POOLS: StakingPoolDef[] = [
 
 export const IAP_PACKAGES: IapPackageDef[] = [
   {
-    sku: 'vitogranja_starter_099',
+    sku: 'bitogranja_starter_099',
     name: 'Bolsa Inicial BTO',
     description: 'Impulso rápido de capital + 2 cargas de enfriamiento criogénico.',
     priceUsd: 0.99,
@@ -254,7 +254,7 @@ export const IAP_PACKAGES: IapPackageDef[] = [
     badge: 'INICIO',
   },
   {
-    sku: 'vitogranja_pro_499',
+    sku: 'bitogranja_pro_499',
     name: 'Pack Minero Pro',
     description: 'Excelente relación valor para desbloquear racks y cosméticos.',
     priceUsd: 4.99,
@@ -265,7 +265,7 @@ export const IAP_PACKAGES: IapPackageDef[] = [
     badge: 'POPULAR',
   },
   {
-    sku: 'vitogranja_farm_999',
+    sku: 'bitogranja_farm_999',
     name: 'Cofre Granja Industrial',
     description: 'Capital industrial + reserva de gemas cosméticas y cargas Cryo.',
     priceUsd: 9.99,
@@ -275,9 +275,9 @@ export const IAP_PACKAGES: IapPackageDef[] = [
     rewardCryoCharges: 12,
   },
   {
-    sku: 'vitogranja_vault_1999',
+    sku: 'bitogranja_vault_1999',
     name: 'Bóveda Satoshi 16-Bit',
-    description: 'El paquete definitivo de Vitogranja para coleccionistas.',
+    description: 'El paquete definitivo de Bitogranja para coleccionistas.',
     priceUsd: 19.99,
     priceLabel: '$19.99 USD',
     rewardBto: 260000,

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Vitogranja 16-bit Retro Dark-Neon Pixel Art Asset Generator & Optimizer.
+Bitogranja 16-bit Retro Dark-Neon Pixel Art Asset Generator & Optimizer.
 Generates crisp, transparent PNG spritesheets, icons, cosmetics, and optimizes
 evolutionary backgrounds and logo into public/assets/.
 """
@@ -99,9 +99,9 @@ def process_backgrounds():
 def process_logo():
     print("2. Processing transparent pixel art logo...")
     files = os.listdir(ARTIFACTS_DIR)
-    matches = sorted([f for f in files if f.startswith("logo_vitogranja") and f.endswith((".jpg", ".png"))])
+    matches = sorted([f for f in files if f.startswith("logo_bitogranja") and f.endswith((".jpg", ".png"))])
     if not matches:
-        raise FileNotFoundError("Missing generated logo_vitogranja")
+        raise FileNotFoundError("Missing generated logo_bitogranja")
     src = os.path.join(ARTIFACTS_DIR, matches[-1])
     img = Image.open(src).convert("RGBA")
     w, h = img.size
@@ -127,7 +127,7 @@ def process_logo():
                     visited[ny][nx] = True
                     q.append((nx, ny))
 
-    # Also remove enclosed near-black background holes inside letters (O, R, A)
+    # Also remove enclosed near-black background holes inside letters (B, O, R, A)
     for y in range(h):
         for x in range(w):
             r, g, b, a = px[x, y]
@@ -144,7 +144,7 @@ def process_logo():
     new_w = 320
     new_h = max(1, int(img.height * (new_w / img.width)))
     img = img.resize((new_w, new_h), Image.Resampling.NEAREST)
-    save_png(img, "ui/logo_vitogranja.png")
+    save_png(img, "ui/logo_bitogranja.png")
 
 
 def draw_rect(draw, x, y, w, h, fill, outline=None):
@@ -790,7 +790,7 @@ def generate_contact_sheet():
             ix = 320
             iy += 56
 
-    logo = Image.open(os.path.join(ASSETS_DIR, "ui/logo_vitogranja.png")).convert("RGBA")
+    logo = Image.open(os.path.join(ASSETS_DIR, "ui/logo_bitogranja.png")).convert("RGBA")
     logo_sm = logo.resize((200, int(logo.height * 200 / logo.width)), Image.Resampling.NEAREST)
     canvas.paste(logo_sm, (320, iy + 20), logo_sm)
 
@@ -812,4 +812,4 @@ if __name__ == "__main__":
     generate_icons()
     generate_cosmetics()
     generate_contact_sheet()
-    print("All Vitogranja pixel art assets generated successfully!")
+    print("All Bitogranja pixel art assets generated successfully!")

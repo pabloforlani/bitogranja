@@ -8,7 +8,7 @@ import { StakingModal } from './components/StakingModal';
 import { ThermalBar } from './components/ThermalBar';
 import { TitleScreen } from './components/TitleScreen';
 import { TopHud } from './components/TopHud';
-import { useVitogranjaGame } from './hooks/useVitogranjaGame';
+import { useBitogranjaGame } from './hooks/useBitogranjaGame';
 
 type AppScreen = 'loading' | 'title' | 'playing';
 
@@ -18,7 +18,7 @@ export const App: React.FC = () => {
   const [stakingOpen, setStakingOpen] = useState(false);
   const [systemInfoOpen, setSystemInfoOpen] = useState(false);
 
-  const game = useVitogranjaGame(screen === 'playing');
+  const game = useBitogranjaGame(screen === 'playing');
 
   const handleLoadingComplete = useCallback(() => {
     setScreen('title');

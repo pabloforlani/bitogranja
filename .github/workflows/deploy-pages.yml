@@ -1,4 +1,4 @@
-name: Deploy Vitogranja to GitHub Pages
+name: Deploy Bitogranja to GitHub Pages
 
 on:
   push:
@@ -30,7 +30,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build Vitogranja
+      - name: Build Bitogranja
         run: npm run build
 
       - name: Setup Pages

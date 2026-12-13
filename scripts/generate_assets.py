@@ -374,39 +374,73 @@ def generate_rig_quantum_cryo():
     save_png(sheet, "sprites/rig_quantum_cryo.png")
 
 
-def generate_rig_asic_rental():
-    """64x64 x 4 frames: Overclocked 24h Rental ASIC Pod (Gold & Neon Magenta/Cyan)."""
+def generate_rig_pc_gamer():
+    """64x64 x 4 frames: Starter Retro Gamer PC Tower with glowing single GPU & blinking LEDs."""
     sheet = Image.new("RGBA", (256, 64), P["T"])
     d = ImageDraw.Draw(sheet)
 
     for f in range(4):
         ox = f * 64
-        d.ellipse([ox + 8, 54, ox + 55, 62], fill=(20, 4, 24, 185))
-        # Armored gold-trimmed ASIC pod
-        draw_bevel_box(d, ox + 9, 12, 46, 44, P["SLATE0"], P["GD2"], P["DARK"])
-        draw_rect(d, ox + 12, 15, 40, 38, P["SLATE1"], P["OUT"])
+        d.ellipse([ox + 12, 54, ox + 51, 61], fill=(4, 6, 16, 175))
+        # Mid-tower dark chassis
+        draw_bevel_box(d, ox + 15, 11, 34, 46, P["SLATE1"], P["SLATE3"], P["SLATE0"])
+        # Side tempered glass window
+        draw_rect(d, ox + 19, 15, 22, 32, P["DARK"], P["OUT"])
+        # Motherboard PCB trace
+        draw_rect(d, ox + 21, 17, 18, 28, P["SLATE0"])
+        d.line([(ox + 23, 19), (ox + 23, 42)], fill=P["CY0"])
+        # CPU fan top
+        draw_pixel_fan(d, ox + 28, 24, 4, f, blade_col=P["CY2"])
+        # Single horizontal retro GPU card inside
+        draw_bevel_box(d, ox + 21, 33, 17, 7, P["SLATE2"], P["STEEL"], P["DARK"])
+        led_bar = P["GR2"] if f % 2 == 0 else P["CY2"]
+        d.line([(ox + 23, 35), (ox + 35, 35)], fill=led_bar)
+        # Front vertical LED strip
+        d.line([(ox + 45, 15), (ox + 45, 52)], fill=P["CY2"] if f in (0, 2) else P["CY1"])
+        # Power & disk LEDs
+        draw_led(d, ox + 20, 50, P["GR2"], P["GR3"], True)
+        draw_led(d, ox + 26, 50, P["GD2"], P["GD4"], f % 2 == 0)
+        draw_led(d, ox + 32, 50, P["CY2"], P["CY3"], f == 3)
 
-        # Top overclocking capacitor coils
-        for cx in [16, 26, 36, 46]:
-            draw_rect(d, ox + cx - 2, 7, 5, 6, P["COP1"], P["OUT"])
-            spark = P["MG3"] if (f + cx) % 2 == 0 else P["CY3"]
-            d.line([(ox + cx, 5), (ox + cx, 8)], fill=spark)
+    save_png(sheet, "sprites/rig_pc_gamer.png")
 
-        # Dual turbo intake fans
-        draw_pixel_fan(d, ox + 23, 28, 8, f, blade_col=P["MG2"], hub_col=P["GD3"])
-        draw_pixel_fan(d, ox + 41, 28, 8, (f + 2) % 4, blade_col=P["CY2"], hub_col=P["GD3"])
 
-        # High-voltage neon strobe bar
-        draw_rect(d, ox + 14, 41, 36, 9, P["DARK"], P["OUT"])
-        for si in range(8):
-            sx = ox + 16 + si * 4
-            active = ((si - f) % 4) in (0, 1)
-            col = P["MG2"] if si < 4 else P["CY2"]
-            hi = P["MG3"] if si < 4 else P["CY3"]
-            draw_led(d, sx, 43, col, hi, active)
-            draw_led(d, sx, 47, P["GD2"], P["GD4"], not active)
+def generate_rig_asic_cluster():
+    """64x64 x 4 frames: High-Density 16-Bit ASIC Blade Cluster Rack (Gold & Neon Cyan)."""
+    sheet = Image.new("RGBA", (256, 64), P["T"])
+    d = ImageDraw.Draw(sheet)
 
-    save_png(sheet, "sprites/rig_asic_rental.png")
+    for f in range(4):
+        ox = f * 64
+        d.ellipse([ox + 5, 55, ox + 58, 62], fill=(4, 6, 16, 195))
+        # Double-wide industrial steel cluster cabinet
+        draw_bevel_box(d, ox + 6, 6, 52, 52, P["SLATE0"], P["GD2"], P["DARK"])
+        draw_rect(d, ox + 9, 9, 46, 46, P["DARK"], P["OUT"])
+
+        # Top busbar conduits
+        for cx in [14, 24, 34, 44, 50]:
+            d.rectangle([ox + cx, 3, ox + cx + 2, 7], fill=P["COP2"], outline=P["OUT"])
+
+        # 4 stacked high-density blade rows with 4 micro-fans & strobe matrix LEDs
+        for row in range(4):
+            ry = 11 + row * 11
+            draw_bevel_box(d, ox + 11, ry, 42, 9, P["SLATE1"], P["SLATE3"], P["SLATE0"])
+            draw_pixel_fan(d, ox + 17, ry + 4, 3, (f + row) % 4, blade_col=P["CY2"])
+            draw_pixel_fan(d, ox + 26, ry + 4, 3, (f + row + 2) % 4, blade_col=P["GD2"])
+            # Telemetry LED matrix
+            for col_i in range(4):
+                lx = ox + 34 + col_i * 4
+                active = ((f + row + col_i) % 3) != 0
+                c_on, c_hi = (P["GR2"], P["GR3"]) if col_i < 2 else (P["CY2"], P["CY3"])
+                draw_led(d, lx, ry + 2, c_on, c_hi, active)
+                draw_led(d, lx, ry + 5, P["GD2"], P["GD4"], (f + row) % 4 == col_i)
+
+        # Glowing side voltage busbars
+        bus_c = P["GD3"] if f % 2 == 0 else P["GD1"]
+        d.line([(ox + 7, 10), (ox + 7, 53)], fill=bus_c)
+        d.line([(ox + 56, 10), (ox + 56, 53)], fill=bus_c)
+
+    save_png(sheet, "sprites/rig_asic_cluster.png")
 
 
 def generate_smoke_overheat():
@@ -571,14 +605,51 @@ def generate_icons():
         d.line([(20, ty), (23, ty)], fill=P["STEEL"])
     save_png(img, "icons/thermometer.png")
 
-    # 5) ASIC Rental Bolt icon
+    # 5) Power Bill Lightning Bolt icon (Electricity)
     img = Image.new("RGBA", (32, 32), P["T"])
     d = ImageDraw.Draw(img)
-    draw_bevel_box(d, 4, 4, 24, 24, P["SLATE0"], P["MG2"], P["DARK"])
+    draw_bevel_box(d, 4, 4, 24, 24, P["SLATE0"], P["GD2"], P["DARK"])
     bolt = [(18, 6), (10, 17), (16, 17), (13, 26), (22, 14), (16, 14)]
     d.polygon(bolt, fill=P["GD3"], outline=P["OUT"])
     d.line([(17, 8), (12, 16)], fill=P["WHITE"])
-    save_png(img, "icons/asic_bolt.png")
+    save_png(img, "icons/power_bill.png")
+
+    # 6) USD Neon Dollar Bill / Coin icon
+    img = Image.new("RGBA", (32, 32), P["T"])
+    d = ImageDraw.Draw(img)
+    draw_bevel_box(d, 2, 7, 28, 18, P["GR1"], P["GR2"], P["GR0"])
+    draw_rect(d, 5, 10, 22, 12, P["GR0"], P["OUT"])
+    # Corner accents
+    for cx, cy in [(6, 11), (24, 11), (6, 20), (24, 20)]:
+        d.rectangle([cx, cy, cx + 1, cy + 1], fill=P["GR2"])
+    # Crisp pixel '$' symbol
+    d.line([(16, 10), (16, 21)], fill=P["GR3"], width=1)
+    d.line([(13, 12), (19, 12)], fill=P["GR3"])
+    d.line([(13, 12), (13, 15)], fill=P["GR3"])
+    d.line([(13, 15), (19, 15)], fill=P["GR3"])
+    d.line([(19, 15), (19, 19)], fill=P["GR3"])
+    d.line([(13, 19), (19, 19)], fill=P["GR3"])
+    save_png(img, "icons/usd.png")
+
+    # 7) Market Chart icon (Bull/Bear candlesticks)
+    img = Image.new("RGBA", (32, 32), P["T"])
+    d = ImageDraw.Draw(img)
+    draw_bevel_box(d, 3, 3, 26, 26, P["DARK"], P["SLATE2"], P["OUT"])
+    # Grid lines
+    for gy in (10, 17, 23):
+        d.line([(5, gy), (26, gy)], fill=P["SLATE0"])
+    # Candlesticks (red dip -> green bull rally)
+    # Red candle 1
+    d.line([(9, 11), (9, 23)], fill=P["RD2"])
+    d.rectangle([8, 13, 10, 20], fill=P["RD2"])
+    # Green candle 2
+    d.line([(15, 12), (15, 22)], fill=P["GR2"])
+    d.rectangle([14, 14, 16, 20], fill=P["GR2"])
+    # Green tall bull candle 3
+    d.line([(21, 7), (21, 18)], fill=P["GR3"])
+    d.rectangle([20, 9, 22, 16], fill=P["GR2"])
+    d.point((21, 7), fill=P["WHITE"])
+    save_png(img, "icons/market_chart.png")
 
     # 6) Shop Gem / IAP Pack icon
     img = Image.new("RGBA", (32, 32), P["T"])
@@ -749,11 +820,12 @@ def generate_contact_sheet():
     canvas = Image.new("RGBA", (540, 560), hex_rgba("#090b18"))
     y = 12
     for fname in [
+        "sprites/rig_pc_gamer.png",
         "sprites/rig_gpu_starter.png",
         "sprites/rig_gpu_pro.png",
         "sprites/rig_asic_rack.png",
+        "sprites/rig_asic_cluster.png",
         "sprites/rig_quantum_cryo.png",
-        "sprites/rig_asic_rental.png",
         "sprites/smoke_overheat.png",
         "sprites/coin_spin.png",
     ]:
@@ -765,9 +837,10 @@ def generate_contact_sheet():
     iy = 12
     ix = 320
     for fname in [
-        "icons/bitocoin.png", "icons/hash.png", "icons/fan_cooling.png",
-        "icons/staking_lock.png", "icons/thermometer.png", "icons/asic_bolt.png",
-        "icons/shop_gem.png", "icons/hardware_gpu.png", "icons/sound_on.png", "icons/sound_off.png",
+        "icons/bitocoin.png", "icons/usd.png", "icons/hash.png", "icons/fan_cooling.png",
+        "icons/staking_lock.png", "icons/thermometer.png", "icons/power_bill.png",
+        "icons/market_chart.png", "icons/shop_gem.png", "icons/hardware_gpu.png",
+        "icons/sound_on.png", "icons/sound_off.png",
     ]:
         im = Image.open(os.path.join(ASSETS_DIR, fname)).convert("RGBA")
         canvas.paste(im, (ix, iy), im)
@@ -802,11 +875,12 @@ def generate_contact_sheet():
 if __name__ == "__main__":
     process_backgrounds()
     process_logo()
+    generate_rig_pc_gamer()
     generate_rig_gpu_starter()
     generate_rig_gpu_pro()
     generate_rig_asic_rack()
+    generate_rig_asic_cluster()
     generate_rig_quantum_cryo()
-    generate_rig_asic_rental()
     generate_smoke_overheat()
     generate_coin_spin_and_icon()
     generate_icons()

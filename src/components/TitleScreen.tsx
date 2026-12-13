@@ -109,15 +109,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[10px]">
           <span className="flex items-center gap-1 bg-[#0b1024]/85 px-2 py-1 border border-[#243052] text-[#ffe45e]">
             <img src="./assets/icons/bitocoin.png" alt="" className="pixelated h-4 w-4" />
-            BITOCOINS
-          </span>
-          <span className="flex items-center gap-1 bg-[#0b1024]/85 px-2 py-1 border border-[#243052] text-[#12d6f5]">
-            <img src="./assets/icons/hash.png" alt="" className="pixelated h-4 w-4" />
-            MH/s → TH/s
+            BTO / USD
           </span>
           <span className="flex items-center gap-1 bg-[#0b1024]/85 px-2 py-1 border border-[#243052] text-[#24f58c]">
-            <img src="./assets/icons/staking_lock.png" alt="" className="pixelated h-4 w-4" />
-            STAKING
+            <img src="./assets/icons/market_chart.png" alt="" className="pixelated h-4 w-4" />
+            MERCADO VIVO
+          </span>
+          <span className="flex items-center gap-1 bg-[#0b1024]/85 px-2 py-1 border border-[#243052] text-[#12d6f5]">
+            <img src="./assets/icons/power_bill.png" alt="" className="pixelated h-4 w-4" />
+            LUZ &amp; RIGS
           </span>
         </div>
       </main>

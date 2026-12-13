@@ -1,7 +1,7 @@
 import React from 'react';
 import type { AuthUser, GameMetrics, GameState, OfflineEarningsSummary } from '../models/game';
 import { services } from '../services';
-import { formatBto, formatDuration, formatHashrate } from '../utils/format';
+import { formatBto, formatDuration, formatHashrate, formatUsd, formatWatts } from '../utils/format';
 
 interface OfflineModalProps {
   summary: OfflineEarningsSummary | null;
@@ -29,15 +29,18 @@ export const OfflineModal: React.FC<OfflineModalProps> = ({ summary, onClaim }) 
           Tus rigs trabajaron mientras estuviste ausente ({formatDuration(summary.elapsedSeconds)}).
         </p>
 
-        <div className="my-3 border-2 border-[#243359] bg-[#080c1a] p-3">
+        <div className="my-3 border-2 border-[#243359] bg-[#080c1a] p-3 space-y-1">
           <div className="font-pixel-title text-base text-[#24f58c]">
             +{formatBto(summary.earnedBitocoins, 2)} BTO
           </div>
-          <div className="mt-1 font-pixel-ui text-[10px] text-[#12d6f5]">
+          <div className="font-pixel-ui text-[10px] text-[#12d6f5]">
             Cómputo: {formatHashrate(summary.hashesComputedMhs)} totales
           </div>
+          <div className="font-pixel-ui text-[10px] text-[#ff99aa]">
+            Luz acumulada: +{formatUsd(summary.electricityAccruedUsd, 2)} USD
+          </div>
           {summary.completedStakesCount > 0 && (
-            <div className="mt-1 font-pixel-ui text-[10px] text-[#ffe45e]">
+            <div className="font-pixel-ui text-[10px] text-[#ffe45e]">
               ¡Tenés {summary.completedStakesCount} pool(s) de Staking listos para cobrar!
             </div>
           )}
@@ -83,7 +86,7 @@ export const SystemInfoModal: React.FC<SystemInfoModalProps> = ({
     >
       <div className="pixel-panel w-full max-w-[380px] overflow-hidden">
         <div className="flex items-center justify-between border-b-2 border-[#2c3e6b] bg-[#141c36] px-3 py-2">
-          <h2 className="font-pixel-title text-[10px] text-[#99f6ff]">SISTEMA Y PROGRESO</h2>
+          <h2 className="font-pixel-title text-[10px] text-[#99f6ff]">SISTEMA Y ECONOMÍA</h2>
           <button
             type="button"
             onClick={onClose}
@@ -108,6 +111,18 @@ export const SystemInfoModal: React.FC<SystemInfoModalProps> = ({
             <div className="flex justify-between">
               <span className="text-[#8da3cc]">Total BTO Minados:</span>
               <span className="text-[#ffe45e]">{formatBto(state.totalBitocoinsEarned, 1)} BTO</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#8da3cc]">Total USD Generados:</span>
+              <span className="text-[#24f58c]">{formatUsd(state.totalUsdEarned, 2)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#8da3cc]">Consumo Eléctrico:</span>
+              <span className="text-[#ffe45e]">{formatWatts(metrics.totalPowerWatts)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#8da3cc]">Total Luz Pagada:</span>
+              <span className="text-[#ff99aa]">{formatUsd(state.totalPowerPaidUsd, 2)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#8da3cc]">XP Próximo Nivel:</span>

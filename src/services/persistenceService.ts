@@ -1,8 +1,9 @@
 import { applyOfflineProgress, createInitialGameState, SAVE_VERSION } from '../engine/miningEngine';
+import { createInitialMarketState } from '../engine/marketEngine';
 import type { GameState, OfflineEarningsSummary } from '../models/game';
 import type { IPersistenceService } from './contracts';
 
-const SAVE_STORAGE_KEY = 'bitogranja_save_v1';
+const SAVE_STORAGE_KEY = 'bitogranja_save_v2';
 
 /**
  * Automatic localStorage persistence with schema normalization & offline calculation.
@@ -28,13 +29,22 @@ export class LocalStoragePersistenceService implements IPersistenceService {
         ...parsed,
         version: SAVE_VERSION,
         playerId: parsed.playerId || userId,
+        usd: typeof parsed.usd === 'number' && Number.isFinite(parsed.usd) ? parsed.usd : base.usd,
+        electricityBillUsd:
+          typeof parsed.electricityBillUsd === 'number' && Number.isFinite(parsed.electricityBillUsd)
+            ? parsed.electricityBillUsd
+            : 0,
+        isPowerCut: Boolean(parsed.isPowerCut),
         ownedHardware: { ...base.ownedHardware, ...(parsed.ownedHardware ?? {}) },
         hardwareUpgrades: { ...(parsed.hardwareUpgrades ?? {}) },
         ownedCooling: { ...(parsed.ownedCooling ?? {}) },
-        activeRentals: Array.isArray(parsed.activeRentals) ? parsed.activeRentals : [],
         activeStakes: Array.isArray(parsed.activeStakes) ? parsed.activeStakes : [],
         ownedCosmetics: Array.isArray(parsed.ownedCosmetics) ? parsed.ownedCosmetics : [],
         equippedCosmetics: Array.isArray(parsed.equippedCosmetics) ? parsed.equippedCosmetics : [],
+        market:
+          parsed.market && Array.isArray(parsed.market.history) && parsed.market.history.length > 0
+            ? parsed.market
+            : createInitialMarketState(Date.now()),
       };
 
       const { nextState, summary } = applyOfflineProgress(merged, Date.now());
@@ -75,10 +85,6 @@ export class FirestorePersistenceAdapter implements IPersistenceService {
   public async loadState(
     _userId: string
   ): Promise<{ state: GameState; offlineSummary: OfflineEarningsSummary | null }> {
-    // Future implementation:
-    // 1. Call HTTPS Callable Cloud Function `syncOfflineProgress(userId)`
-    // 2. Validate server timestamp delta vs `doc(db, 'farms', userId)`
-    // 3. Return authoritative GameState + OfflineEarningsSummary
     throw new Error('FirestorePersistenceAdapter requiere configurar Firebase Firestore.');
   }
 

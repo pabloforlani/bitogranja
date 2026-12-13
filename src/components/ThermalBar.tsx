@@ -1,6 +1,7 @@
 import React from 'react';
 import { AMBIENT_TEMP_C, MAX_TEMP_C, OVERHEAT_THRESHOLD_C } from '../data/catalog';
 import type { GameMetrics, GameState } from '../models/game';
+import { formatUsd, formatWatts } from '../utils/format';
 import { PixelSprite } from './PixelSprite';
 
 interface ThermalBarProps {
@@ -10,6 +11,7 @@ interface ThermalBarProps {
   onManualCoolClick: () => void;
   onCryoAdCool: () => void;
   onCryoChargeCool: () => void;
+  onPayElectricity: () => void;
 }
 
 export const ThermalBar: React.FC<ThermalBarProps> = ({
@@ -19,6 +21,7 @@ export const ThermalBar: React.FC<ThermalBarProps> = ({
   onManualCoolClick,
   onCryoAdCool,
   onCryoChargeCool,
+  onPayElectricity,
 }) => {
   const temp = state.temperature;
   const pct = Math.min(
@@ -30,91 +33,69 @@ export const ThermalBar: React.FC<ThermalBarProps> = ({
 
   const isOverheating = metrics.isOverheating;
   const isWarm = temp >= 60 && !isOverheating;
+  const barColor = isOverheating ? '#ff3355' : isWarm ? '#f5aa14' : '#12d6f5';
 
-  const barColor = isOverheating
-    ? '#ff3355'
-    : isWarm
-      ? '#f5aa14'
-      : '#12d6f5';
-
-  const statusLabel = isOverheating
-    ? `SOBRECALENTADO (${Math.round(metrics.thermalEfficiency * 100)}% EFF)`
-    : isWarm
-      ? 'TEMPERATURA ALTA'
-      : 'TÉRMICA ÓPTIMA';
+  const billPct = Math.round(metrics.billRatio * 100);
+  const isBillUrgent = state.isPowerCut || metrics.billRatio >= 0.72;
+  const canPayAny = state.electricityBillUsd > 0.005 && state.usd > 0.01;
 
   return (
     <section
-      aria-label="Control térmico global"
+      aria-label="Control térmico y factura de luz"
       className={`pixel-panel relative z-20 flex flex-col gap-1.5 px-3 py-2 ${
-        isOverheating ? 'border-[#ff3355] bg-[#210913]' : ''
+        state.isPowerCut
+          ? 'border-[#f5aa14] bg-[#211507]'
+          : isOverheating
+            ? 'border-[#ff3355] bg-[#210913]'
+            : ''
       }`}
     >
-      {/* Top Row: Thermometer, Temp Value, Status */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <img src="./assets/icons/thermometer.png" alt="" className="pixelated h-5 w-5" />
+      {/* Thermal Row */}
+      <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 shrink-0 w-[94px]">
+          <img src="./assets/icons/thermometer.png" alt="" className="pixelated h-4 w-4" />
           <span
             id="thermal-temp-value"
-            className="font-pixel-title text-xs"
+            className="font-pixel-title text-[10px]"
             style={{ color: barColor }}
           >
             {temp.toFixed(1)}°C
           </span>
-          <span className="font-pixel-ui text-[9px] text-[#8da3cc]">
-            ({metrics.netTempDeltaPerSec >= 0 ? '+' : ''}
-            {metrics.netTempDeltaPerSec.toFixed(1)}°/s)
-          </span>
         </div>
 
-        <span
-          className={`px-1.5 py-0.5 font-pixel-ui text-[9px] ${
-            isOverheating
-              ? 'animate-pulse bg-[#ff3355] text-white'
-              : isWarm
-                ? 'bg-[#f5aa14]/20 text-[#ffe45e]'
-                : 'bg-[#12d6f5]/15 text-[#99f6ff]'
-          }`}
-        >
-          {statusLabel}
-        </span>
-      </div>
+        <div className="relative h-3 flex-1 border-2 border-[#060812] bg-[#080b18] p-[1px]">
+          <div
+            className="h-full transition-all duration-150"
+            style={{
+              width: `${Math.max(3, pct)}%`,
+              backgroundColor: barColor,
+              boxShadow: isOverheating ? '0 0 8px #ff3355' : undefined,
+            }}
+          />
+          <div
+            className="pointer-events-none absolute top-0 bottom-0 w-[2px] bg-[#ff3355]"
+            style={{ left: `${thresholdPct}%` }}
+            title="Límite crítico: 80°C"
+          />
+        </div>
 
-      {/* Thermal Gauge Bar with 80°C Danger Marker */}
-      <div className="relative h-3.5 w-full border-2 border-[#060812] bg-[#080b18] p-[1px]">
-        <div
-          className="h-full transition-all duration-150"
-          style={{
-            width: `${Math.max(3, pct)}%`,
-            backgroundColor: barColor,
-            boxShadow: isOverheating ? '0 0 10px #ff3355' : undefined,
-          }}
-        />
-        {/* 80°C Threshold Tick */}
-        <div
-          className="pointer-events-none absolute top-0 bottom-0 w-[2px] bg-[#ff3355]"
-          style={{ left: `${thresholdPct}%` }}
-          title="Límite crítico: 80°C"
-        />
-      </div>
-
-      {/* Action Buttons: Manual Fan Tap & Fast Rewarded-Ad / Cryo Cooling */}
-      <div className="grid grid-cols-2 gap-2 pt-0.5">
         <button
           id="manual-cool-btn"
           type="button"
           onClick={onManualCoolClick}
-          className="pixel-btn flex items-center justify-center gap-1.5 bg-[#123d59] py-1.5 font-pixel-ui text-[10px] text-[#99f6ff] hover:bg-[#185175]"
+          className="pixel-btn flex items-center gap-1 bg-[#123d59] px-2 py-1 font-pixel-ui text-[9px] text-[#99f6ff] hover:bg-[#185175] shrink-0"
+          title="Enfriar manualmente"
         >
           <PixelSprite
             src="./assets/sprites/fan_spin_sheet.png"
             frameWidth={32}
             frameHeight={32}
             frames={4}
-            fps={isOverheating ? 12 : 7}
-            scale={0.62}
+            fps={state.isPowerCut ? 0 : isOverheating ? 12 : 7}
+            paused={state.isPowerCut}
+            scale={0.48}
           />
-          <span>ENFRIAR (-{metrics.tapCoolPower.toFixed(0)}°C)</span>
+          <span>-{metrics.tapCoolPower.toFixed(0)}°</span>
         </button>
 
         {state.cryoCharges > 0 ? (
@@ -122,9 +103,10 @@ export const ThermalBar: React.FC<ThermalBarProps> = ({
             id="cryo-charge-btn"
             type="button"
             onClick={onCryoChargeCool}
-            className="pixel-btn flex items-center justify-center gap-1.5 bg-[#0e5746] py-1.5 font-pixel-ui text-[10px] text-[#a8ffd4] hover:bg-[#14755e]"
+            className="pixel-btn bg-[#0e5746] px-2 py-1 font-pixel-ui text-[9px] text-[#a8ffd4] hover:bg-[#14755e] shrink-0"
+            title="Enfriamiento criogénico instantáneo"
           >
-            <span>CRYO INSTANT ({state.cryoCharges})</span>
+            CRYO ({state.cryoCharges})
           </button>
         ) : (
           <button
@@ -132,15 +114,71 @@ export const ThermalBar: React.FC<ThermalBarProps> = ({
             type="button"
             disabled={adCoolingProgress !== null}
             onClick={onCryoAdCool}
-            className="pixel-btn flex items-center justify-center gap-1 bg-[#7d2464] py-1.5 font-pixel-ui text-[10px] text-[#ffabf0] hover:bg-[#9e2e7e]"
+            className="pixel-btn bg-[#7d2464] px-2 py-1 font-pixel-ui text-[9px] text-[#ffabf0] hover:bg-[#9e2e7e] shrink-0"
           >
-            <span>
-              {adCoolingProgress !== null
-                ? `ANUNCIO... ${adCoolingProgress}s`
-                : 'ENFRIAR 100% (AD)'}
-            </span>
+            {adCoolingProgress !== null ? `${adCoolingProgress}s` : 'AD 100%'}
           </button>
         )}
+      </div>
+
+      {/* Electricity Bill & Power Consumption Row */}
+      <div className="flex items-center gap-2 border-t border-[#243052]/80 pt-1.5">
+        <div className="flex items-center gap-1 shrink-0 w-[94px]">
+          <img src="./assets/icons/power_bill.png" alt="" className="pixelated h-4 w-4" />
+          <div className="leading-none">
+            <div
+              id="power-bill-value"
+              className={`font-pixel-title text-[9px] ${
+                isBillUrgent ? 'text-[#ff6677]' : 'text-[#ffe45e]'
+              }`}
+            >
+              {formatUsd(state.electricityBillUsd, 2)}
+            </div>
+            <div className="mt-0.5 font-pixel-ui text-[8px] text-[#8da3cc]">
+              {formatWatts(metrics.totalPowerWatts)}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-1 flex-col gap-0.5 min-w-0">
+          <div className="flex items-center justify-between font-pixel-ui text-[8px]">
+            <span className={state.isPowerCut ? 'animate-pulse text-[#ff3355]' : 'text-[#8da3cc]'}>
+              {state.isPowerCut ? '¡SIN LUZ!' : `LUZ (${billPct}%)`}
+            </span>
+            <span className="text-[#8da3cc]">
+              MÁX {formatUsd(metrics.maxUnpaidBillUsd, 0)}
+            </span>
+          </div>
+          <div className="h-2.5 w-full border border-[#060812] bg-[#080b18] p-[1px]">
+            <div
+              className="h-full transition-all duration-150"
+              style={{
+                width: `${Math.max(2, billPct)}%`,
+                backgroundColor: state.isPowerCut
+                  ? '#ff3355'
+                  : metrics.billRatio >= 0.72
+                    ? '#f5aa14'
+                    : '#24f58c',
+              }}
+            />
+          </div>
+        </div>
+
+        <button
+          id="pay-electricity-btn"
+          type="button"
+          disabled={!canPayAny}
+          onClick={onPayElectricity}
+          className={`pixel-btn shrink-0 px-2.5 py-1.5 font-pixel-title text-[8px] ${
+            state.isPowerCut
+              ? 'animate-pulse bg-[#ff3355] text-white hover:bg-[#ff5270]'
+              : isBillUrgent
+                ? 'bg-[#f5aa14] text-[#060812] hover:bg-[#ffbe3b]'
+                : 'bg-[#174a38] text-[#a8ffd4] hover:bg-[#1e634b]'
+          }`}
+        >
+          {state.isPowerCut ? 'RECONECTAR' : 'PAGAR LUZ'}
+        </button>
       </div>
     </section>
   );

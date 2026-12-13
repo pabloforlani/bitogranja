@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { retroAudio } from './audio/retroAudio';
-import { BottomStore } from './components/BottomStore';
+import { BottomStore, type StoreTabId } from './components/BottomStore';
 import { OfflineModal, SystemInfoModal } from './components/GameModals';
 import { LoadingScreen } from './components/LoadingScreen';
 import { MiningRoomStage } from './components/MiningRoomStage';
@@ -14,6 +14,7 @@ type AppScreen = 'loading' | 'title' | 'playing';
 
 export const App: React.FC = () => {
   const [screen, setScreen] = useState<AppScreen>('loading');
+  const [activeStoreTab, setActiveStoreTab] = useState<StoreTabId>('hardware');
   const [muted, setMuted] = useState<boolean>(() => retroAudio.isMuted());
   const [stakingOpen, setStakingOpen] = useState(false);
   const [systemInfoOpen, setSystemInfoOpen] = useState(false);
@@ -40,7 +41,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="flex h-dvh w-full items-center justify-center bg-[#03040a]">
-      {/* Vertical Mobile Game Frame (full-bleed on Android/mobile, sleek centered arcade viewport on desktop) */}
+      {/* Vertical Mobile Game Frame */}
       <div className="relative flex h-dvh w-full max-w-[440px] flex-col overflow-hidden bg-[#070812] shadow-[0_0_60px_rgba(18,214,245,0.12)] sm:border-x-2 sm:border-[#1e2c52]">
         {screen === 'loading' && <LoadingScreen onComplete={handleLoadingComplete} />}
 
@@ -49,7 +50,7 @@ export const App: React.FC = () => {
             muted={muted}
             onToggleMute={handleToggleMute}
             onStart={handleStartGame}
-            hasExistingSave={game.state.totalBitocoinsEarned > 40}
+            hasExistingSave={game.state.totalBitocoinsEarned > 20 || game.state.level > 1}
             savedLevel={game.state.level}
           />
         )}
@@ -69,6 +70,10 @@ export const App: React.FC = () => {
               onOpenSystemInfo={() => {
                 retroAudio.playClick();
                 setSystemInfoOpen(true);
+              }}
+              onOpenMarketTab={() => {
+                retroAudio.playClick();
+                setActiveStoreTab('market');
               }}
             />
 
@@ -91,15 +96,22 @@ export const App: React.FC = () => {
               onCryoChargeCool={() => {
                 void game.triggerCryoCooldown(false);
               }}
+              onPayElectricity={game.payElectricityBill}
             />
 
             <BottomStore
+              activeTab={activeStoreTab}
+              onChangeTab={(tab) => {
+                retroAudio.playClick();
+                setActiveStoreTab(tab);
+              }}
               state={game.state}
               purchasingSku={game.purchasingSku}
               onBuyHardware={game.buyHardware}
               onUpgradeHardware={game.upgradeHardwareFirmware}
               onBuyCooling={game.buyCooling}
-              onRentAsic={game.rentAsic}
+              onSellBto={game.sellBtoForUsd}
+              onBuyBto={game.buyBtoWithUsd}
               onPurchaseIap={game.purchaseIapPackage}
               onBuyOrToggleCosmetic={game.buyOrToggleCosmetic}
             />

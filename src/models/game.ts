@@ -13,6 +13,19 @@ export type MarketRegime = 'BULL' | 'MOON' | 'NEUTRAL' | 'BEAR' | 'CRASH';
 export type PositionSide = 'LONG' | 'SHORT';
 export type LeverageOption = 2 | 5 | 10 | 20;
 
+export type LeaderboardCategory = 'points' | 'usd' | 'bto' | 'level';
+
+export interface LeaderboardEntry {
+  uid: string;
+  name: string;
+  usd: number;
+  bto: number;
+  level: number;
+  points: number;
+  tradingScore: number;
+  isCurrentUser?: boolean;
+}
+
 export interface LeveragedPosition {
   id: string;
   side: PositionSide;
@@ -23,13 +36,39 @@ export interface LeveragedPosition {
   openedAt: number;
 }
 
+export interface RepairJob {
+  id: string;
+  hardwareId: string;
+  startedAt: number;
+  finishesAt: number;
+  costUsd: number;
+}
+
+export interface FarmSiteDef {
+  id: string;
+  name: string;
+  description: string;
+  extraMachineSlots: number;
+  buyCostUsd: number;
+  rentCostUsd: number; // Monthly (30 game days) rent in USD
+  unlockLevel: number;
+}
+
+export interface ActiveSiteRental {
+  id: string;
+  siteDefId: string;
+  startedAt: number;
+  daysRemaining: number; // Counts down 30 -> 0 (1 min = 1 day)
+  monthlyRentUsd: number;
+}
+
 export interface MarketState {
   priceUsd: number;
   previousPriceUsd: number;
   regime: MarketRegime;
   ticksRemainingInRegime: number;
   headline: string;
-  history: number[]; // Recent BTO/USD price samples (up to 36)
+  history: number[];
   sessionHigh: number;
   sessionLow: number;
   lastUpdatedAt: number;
@@ -40,7 +79,6 @@ export interface RoomTierDef {
   name: string;
   subtitle: string;
   minLevel: number;
-  maxUnpaidBillUsd: number; // Credit limit before power gets cut off
   backgroundPath: string;
   accentColor: string;
 }
@@ -76,7 +114,6 @@ export interface CoolingItemDef {
   description: string;
   iconPath: string;
   coolingPerSec: number;
-  tapCoolBonus: number;
   powerWatts: number;
   baseCostUsd: number;
   costMultiplier: number;
@@ -134,22 +171,41 @@ export interface CosmeticDef {
 export interface GameState {
   version: number;
   playerId: string;
+  playerName: string;
   bitocoins: number;
   usd: number;
   totalBitocoinsEarned: number;
   totalUsdEarned: number;
   totalPowerPaidUsd: number;
+  /** Accumulated electricity consumption during current 30-day billing cycle */
   electricityBillUsd: number;
+  /** Unpaid overdue electricity bill from a past 30-day cycle (causes power cut until paid) */
+  overdueBillUsd: number;
+  /** Seconds elapsed inside current 30-day billing cycle (60s = 1 game day, 1800s = 30 days) */
+  billingCycleElapsedSec: number;
+  totalGameDaysElapsed: number;
   isPowerCut: boolean;
   adsRemoved: boolean;
   neonGems: number;
   cryoCharges: number;
   xp: number;
   level: number;
+  /** Cumulative trading performance points (increases on winning trades, decreases on losses/liquidations) */
+  tradingScore: number;
   temperature: number;
   ownedHardware: Record<string, number>;
+  /** Broken units per hardwareId (broken machines do not mine until repaired) */
+  brokenHardware: Record<string, number>;
+  /** Cumulative overheat exposure stress per hardwareId (increases break chance on repeated overheating) */
+  thermalStress: Record<string, number>;
+  /** Active timed repair jobs */
+  activeRepairs: RepairJob[];
   hardwareUpgrades: Record<string, number>;
   ownedCooling: Record<string, number>;
+  /** Permanently purchased extra farm sites (siteDefId -> quantity owned) */
+  ownedSites: Record<string, number>;
+  /** Active 30-day rented farm sites */
+  rentedSites: ActiveSiteRental[];
   activeStakes: ActiveStake[];
   openPositions: LeveragedPosition[];
   ownedSkins: string[];
@@ -174,12 +230,29 @@ export interface GameMetrics {
   netProfitUsdPerSec: number;
   totalPowerWatts: number;
   electricityCostPerSecUsd: number;
-  maxUnpaidBillUsd: number;
-  billRatio: number;
+  /** Current day in 30-day billing cycle (1..30) */
+  billingDay: number;
+  /** Progress inside current day (0..1) */
+  dayProgress: number;
+  /** Progress inside 30-day month (0..1) */
+  monthProgress: number;
+  /** Total machines currently installed across all hardware types */
+  totalMachinesOwned: number;
+  /** Total broken machines waiting for repair or currently repairing */
+  totalBrokenMachines: number;
+  /** Active farm sites count (1 base room + ownedSites + active rentedSites) */
+  activeSitesCount: number;
+  /** Maximum total machine slots across all active sites */
+  maxTotalMachineSlots: number;
+  /** Maximum units allowed per hardware type (10 per active site) */
+  maxUnitsPerHardwareType: number;
+  /** Projected monthly rent across active rented sites */
+  monthlyRentDueUsd: number;
+  /** Combined Leaderboard Points (USD + BTO + Level + Trading Score) */
+  leaderboardPoints: number;
   heatGenerationPerSec: number;
   coolingPowerPerSec: number;
   netTempDeltaPerSec: number;
-  tapCoolPower: number;
   roomTier: RoomTierDef;
   nextLevelXp: number;
   currentLevelXpStart: number;
@@ -192,6 +265,7 @@ export interface OfflineEarningsSummary {
   electricityAccruedUsd: number;
   hashesComputedMhs: number;
   completedStakesCount: number;
+  completedRepairsCount: number;
 }
 
 export interface AuthUser {

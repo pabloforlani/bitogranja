@@ -10,6 +10,7 @@ interface TopHudProps {
   readyStakesCount: number;
   onToggleMute: () => void;
   onOpenStaking: () => void;
+  onOpenLeaderboard: () => void;
   onOpenSystemInfo: () => void;
   onOpenMarketTab: () => void;
 }
@@ -21,6 +22,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   readyStakesCount,
   onToggleMute,
   onOpenStaking,
+  onOpenLeaderboard,
   onOpenSystemInfo,
   onOpenMarketTab,
 }) => {
@@ -32,8 +34,8 @@ export const TopHud: React.FC<TopHudProps> = ({
   return (
     <header className="pixel-panel relative z-30 flex flex-col gap-1.5 px-3 py-2">
       {/* Row 1: Dual Balances (BTO + USD) & Quick Actions */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center justify-between gap-1.5">
+        <div className="flex items-center gap-2.5 min-w-0">
           {/* BTO Balance */}
           <div className="flex items-center gap-1.5 min-w-0">
             <img
@@ -45,20 +47,20 @@ export const TopHud: React.FC<TopHudProps> = ({
               <div className="flex items-baseline gap-1">
                 <span
                   id="hud-bto-balance"
-                  className="font-pixel-title text-[11px] text-[#ffe45e] truncate"
+                  className="font-pixel-title text-[10px] text-[#ffe45e] truncate"
                 >
                   {formatBto(state.bitocoins, 1)}
                 </span>
                 <span className="font-pixel-ui text-[8px] text-[#f5aa14]">BTO</span>
               </div>
-              <div className="font-pixel-ui text-[9px] text-[#12d6f5]">
+              <div className="font-pixel-ui text-[8px] text-[#12d6f5]">
                 {state.isPowerCut ? 'APAGADO' : `+${formatBto(metrics.bitocoinsPerSec, 2)}/s`}
               </div>
             </div>
           </div>
 
           {/* USD Balance */}
-          <div className="flex items-center gap-1.5 min-w-0 border-l border-[#243052] pl-2.5">
+          <div className="flex items-center gap-1.5 min-w-0 border-l border-[#243052] pl-2">
             <img
               src="./assets/icons/usd.png"
               alt="Dólares USD"
@@ -67,7 +69,7 @@ export const TopHud: React.FC<TopHudProps> = ({
             <div className="min-w-0 leading-tight">
               <div
                 id="hud-usd-balance"
-                className="font-pixel-title text-[11px] text-[#24f58c] truncate"
+                className="font-pixel-title text-[10px] text-[#24f58c] truncate"
               >
                 {formatUsd(state.usd, 2)}
               </div>
@@ -79,23 +81,33 @@ export const TopHud: React.FC<TopHudProps> = ({
           </div>
         </div>
 
-        {/* Action Buttons */}
+        {/* Action Buttons: Leaderboard, Staking, Audio Mute, Profile */}
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            id="open-leaderboard-btn"
+            type="button"
+            onClick={onOpenLeaderboard}
+            className="pixel-btn flex items-center gap-1 bg-[#292010] px-1.5 py-1.5 text-[8px] text-[#ffe45e] hover:bg-[#3d2f16]"
+            title="Tabla de Líderes"
+          >
+            <img src="./assets/cosmetics/cosmetic_trophy.png" alt="" className="pixelated h-3.5 w-3.5" />
+            <span className="font-pixel-ui">TOP</span>
+          </button>
+
           <button
             id="open-staking-btn"
             type="button"
             onClick={onOpenStaking}
-            className="pixel-btn relative flex items-center gap-1 bg-[#1b2747] px-1.5 py-1.5 text-[9px] text-[#ffe45e] hover:bg-[#25355e]"
+            className="pixel-btn relative flex items-center bg-[#1b2747] p-1.5 hover:bg-[#25355e]"
             title="Staking de Bitocoins"
           >
             <img src="./assets/icons/staking_lock.png" alt="" className="pixelated h-3.5 w-3.5" />
-            <span className="font-pixel-ui hidden xs:inline">STK</span>
             {readyStakesCount > 0 ? (
               <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center bg-[#24f58c] px-1 font-pixel-title text-[8px] text-[#060812]">
                 {readyStakesCount}
               </span>
             ) : activeStakesCount > 0 ? (
-              <span className="bg-[#12d6f5]/20 px-1 font-pixel-ui text-[8px] text-[#12d6f5]">
+              <span className="ml-1 font-pixel-ui text-[8px] text-[#12d6f5]">
                 {activeStakesCount}
               </span>
             ) : null}
@@ -120,7 +132,7 @@ export const TopHud: React.FC<TopHudProps> = ({
             type="button"
             onClick={onOpenSystemInfo}
             aria-label="Perfil y estadísticas"
-            className="pixel-btn bg-[#161d36] px-1.5 py-1.5 font-pixel-ui text-[9px] text-[#99f6ff] hover:bg-[#243052]"
+            className="pixel-btn bg-[#161d36] px-1.5 py-1.5 font-pixel-ui text-[8px] text-[#99f6ff] hover:bg-[#243052]"
           >
             NV.{state.level}
           </button>

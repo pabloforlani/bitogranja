@@ -3,11 +3,9 @@ import { createInitialMarketState } from '../engine/marketEngine';
 import type { GameState, OfflineEarningsSummary } from '../models/game';
 import type { IPersistenceService } from './contracts';
 
-const SAVE_STORAGE_KEY = 'bitogranja_save_v2';
+const SAVE_STORAGE_KEY = 'bitogranja_save_v3';
+const PREV_STORAGE_KEY = 'bitogranja_save_v2';
 
-/**
- * Automatic localStorage persistence with schema normalization & offline calculation.
- */
 export class LocalStoragePersistenceService implements IPersistenceService {
   public readonly backendName = 'LocalStorage (Firestore Ready)';
 
@@ -15,7 +13,7 @@ export class LocalStoragePersistenceService implements IPersistenceService {
     userId: string
   ): Promise<{ state: GameState; offlineSummary: OfflineEarningsSummary | null }> {
     try {
-      const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+      const raw = localStorage.getItem(SAVE_STORAGE_KEY) ?? localStorage.getItem(PREV_STORAGE_KEY);
       if (!raw) {
         const fresh = createInitialGameState(userId);
         await this.saveState(fresh);
@@ -29,16 +27,38 @@ export class LocalStoragePersistenceService implements IPersistenceService {
         ...parsed,
         version: SAVE_VERSION,
         playerId: parsed.playerId || userId,
+        playerName: typeof parsed.playerName === 'string' && parsed.playerName.trim() ? parsed.playerName : base.playerName,
         usd: typeof parsed.usd === 'number' && Number.isFinite(parsed.usd) ? parsed.usd : base.usd,
         electricityBillUsd:
           typeof parsed.electricityBillUsd === 'number' && Number.isFinite(parsed.electricityBillUsd)
             ? parsed.electricityBillUsd
             : 0,
+        overdueBillUsd:
+          typeof parsed.overdueBillUsd === 'number' && Number.isFinite(parsed.overdueBillUsd)
+            ? parsed.overdueBillUsd
+            : 0,
+        billingCycleElapsedSec:
+          typeof parsed.billingCycleElapsedSec === 'number' && Number.isFinite(parsed.billingCycleElapsedSec)
+            ? parsed.billingCycleElapsedSec
+            : 0,
+        totalGameDaysElapsed:
+          typeof parsed.totalGameDaysElapsed === 'number' && Number.isFinite(parsed.totalGameDaysElapsed)
+            ? parsed.totalGameDaysElapsed
+            : 0,
+        tradingScore:
+          typeof parsed.tradingScore === 'number' && Number.isFinite(parsed.tradingScore)
+            ? parsed.tradingScore
+            : 0,
         isPowerCut: Boolean(parsed.isPowerCut),
         adsRemoved: Boolean(parsed.adsRemoved),
         ownedHardware: { ...base.ownedHardware, ...(parsed.ownedHardware ?? {}) },
+        brokenHardware: { ...(parsed.brokenHardware ?? {}) },
+        thermalStress: { ...(parsed.thermalStress ?? {}) },
+        activeRepairs: Array.isArray(parsed.activeRepairs) ? parsed.activeRepairs : [],
         hardwareUpgrades: { ...(parsed.hardwareUpgrades ?? {}) },
         ownedCooling: { ...(parsed.ownedCooling ?? {}) },
+        ownedSites: { ...(parsed.ownedSites ?? {}) },
+        rentedSites: Array.isArray(parsed.rentedSites) ? parsed.rentedSites : [],
         activeStakes: Array.isArray(parsed.activeStakes) ? parsed.activeStakes : [],
         openPositions: Array.isArray(parsed.openPositions) ? parsed.openPositions : [],
         ownedSkins: Array.isArray(parsed.ownedSkins) ? parsed.ownedSkins : [],
@@ -79,10 +99,6 @@ export class LocalStoragePersistenceService implements IPersistenceService {
   }
 }
 
-/**
- * Blueprint adapter for Cloud Firestore + Cloud Functions server-side validation.
- * Replaces localStorage transparently by implementing IPersistenceService.
- */
 export class FirestorePersistenceAdapter implements IPersistenceService {
   public readonly backendName = 'CloudFirestore';
 
@@ -93,7 +109,7 @@ export class FirestorePersistenceAdapter implements IPersistenceService {
   }
 
   public async saveState(_state: GameState): Promise<void> {
-    // await setDoc(doc(db, 'farms', state.playerId), { ...state, lastSavedAt: serverTimestamp() }, { merge: true });
+    // Firestore sync hook
   }
 
   public async resetState(userId: string): Promise<GameState> {

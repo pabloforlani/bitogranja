@@ -3,9 +3,12 @@ import { retroAudio } from '../audio/retroAudio';
 import {
   ALL_IAP_PRODUCTS,
   AMBIENT_TEMP_C,
+  BILLING_CYCLE_DAYS,
   COOLING_CATALOG,
   COSMETICS_CATALOG,
+  FARM_SITES_CATALOG,
   HARDWARE_CATALOG,
+  MAX_BIOS_UPGRADES_PER_TYPE,
   OVERHEAT_THRESHOLD_C,
   ROOM_SKINS_CATALOG,
   STAKING_POOLS,
@@ -21,12 +24,15 @@ import {
   computeGameMetrics,
   computeLevelFromXp,
   createInitialGameState,
+  evaluateThermalDamageTick,
   getCoolingUnitCostUsd,
   getHardwareUnitCostUsd,
   getHardwareUpgradeCostUsd,
+  getRepairQuote,
   stepSimulation,
 } from '../engine/miningEngine';
 import type {
+  ActiveSiteRental,
   ActiveStake,
   AuthUser,
   GameState,
@@ -34,9 +40,10 @@ import type {
   LeveragedPosition,
   OfflineEarningsSummary,
   PositionSide,
+  RepairJob,
 } from '../models/game';
 import { services } from '../services';
-import { formatBto, formatUsd } from '../utils/format';
+import { formatBto, formatDuration, formatUsd } from '../utils/format';
 
 export interface ToastNotice {
   id: number;
@@ -44,7 +51,8 @@ export interface ToastNotice {
   tone: 'info' | 'success' | 'warning' | 'error';
 }
 
-const INTERSTITIAL_INTERVAL_MS = 160_000; // Every ~2m40s when ads are active
+const INTERSTITIAL_INTERVAL_MS = 160_000;
+const THERMAL_DAMAGE_CHECK_MS = 5000;
 
 export function useBitogranjaGame(simulationActive: boolean) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -68,7 +76,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
     setToast({ id, message, tone });
     window.setTimeout(() => {
       setToast((curr) => (curr?.id === id ? null : curr));
-    }, 3400);
+    }, 3600);
   }, []);
 
   // Hydrate auth + persisted state on mount
@@ -82,7 +90,11 @@ export function useBitogranjaGame(simulationActive: boolean) {
       setState(loaded.state);
       prevRoomTierIdRef.current = computeGameMetrics(loaded.state).roomTier.id;
       prevPowerCutRef.current = loaded.state.isPowerCut;
-      if (loaded.offlineSummary && loaded.offlineSummary.earnedBitocoins >= 0.25) {
+      if (
+        loaded.offlineSummary &&
+        (loaded.offlineSummary.earnedBitocoins >= 0.25 ||
+          loaded.offlineSummary.completedRepairsCount > 0)
+      ) {
         setOfflineSummary(loaded.offlineSummary);
       }
       setHydrated(true);
@@ -92,7 +104,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
     };
   }, []);
 
-  // Main 10Hz mining + thermal + electricity billing loop
+  // Main 10Hz mining + thermal + 30-day billing cycle + timed repair completion loop
   useEffect(() => {
     if (!hydrated || !simulationActive) return;
 
@@ -101,13 +113,78 @@ export function useBitogranjaGame(simulationActive: boolean) {
       const nowPerf = performance.now();
       const deltaSec = Math.min(1.0, (nowPerf - lastTick) / 1000);
       lastTick = nowPerf;
-      setState((prev) => stepSimulation(prev, deltaSec, Date.now()));
+
+      let billNotice: { msg: string; tone: ToastNotice['tone'] } | null = null;
+      let repairNotice: string | null = null;
+
+      setState((prev) => {
+        const res = stepSimulation(prev, deltaSec, Date.now());
+        if (res.monthlyBillEvent) {
+          if (res.monthlyBillEvent.powerCutTriggered) {
+            billNotice = {
+              msg: `¡DÍA 30! Boleta de ${formatUsd(res.monthlyBillEvent.totalDueUsd)} impaga. ¡CORTE DE LUZ!`,
+              tone: 'error',
+            };
+          } else {
+            billNotice = {
+              msg: `¡DÍA 30! Boleta de luz mensual cobrada automáticamente: -${formatUsd(res.monthlyBillEvent.paidUsd)}`,
+              tone: 'info',
+            };
+          }
+        }
+        if (res.completedRepairHardwareIds.length > 0) {
+          const hw = HARDWARE_CATALOG.find((h) => h.id === res.completedRepairHardwareIds[0]);
+          repairNotice = `¡Reparación lista! ${hw?.name ?? 'Equipo'} volvió a minar.`;
+        }
+        return res.nextState;
+      });
+
+      if (billNotice) {
+        const bn = billNotice as { msg: string; tone: ToastNotice['tone'] };
+        if (bn.tone === 'error') {
+          retroAudio.playOverheatAlert();
+        } else {
+          retroAudio.playCoinPlin();
+        }
+        notify(bn.msg, bn.tone);
+      } else if (repairNotice) {
+        retroAudio.playUpgrade();
+        notify(repairNotice, 'success');
+      }
     }, 100);
 
     return () => window.clearInterval(tickId);
-  }, [hydrated, simulationActive]);
+  }, [hydrated, simulationActive, notify]);
 
-  // Live BTO/USD Market simulation loop + automatic liquidation checks on leveraged positions
+  // Thermal Damage evaluation every 5 seconds while temperature >= 80°C
+  useEffect(() => {
+    if (!hydrated || !simulationActive) return;
+
+    const dmgId = window.setInterval(() => {
+      if (stateRef.current.isPowerCut || stateRef.current.temperature < OVERHEAT_THRESHOLD_C) {
+        return;
+      }
+
+      let brokenNames: string[] = [];
+      setState((prev) => {
+        const res = evaluateThermalDamageTick(prev);
+        brokenNames = res.newlyBrokenNames;
+        return res.nextState;
+      });
+
+      if (brokenNames.length > 0) {
+        retroAudio.playOverheatAlert();
+        notify(
+          `¡EQUIPO DAÑADO POR CALOR! ${brokenNames[0]} se rompió. Reparalo en HARDWARE.`,
+          'error'
+        );
+      }
+    }, THERMAL_DAMAGE_CHECK_MS);
+
+    return () => window.clearInterval(dmgId);
+  }, [hydrated, simulationActive, notify]);
+
+  // Live BTO/USD Market simulation loop + automatic liquidation checks (deducts tradingScore on liquidation!)
   useEffect(() => {
     if (!hydrated || !simulationActive) return;
 
@@ -129,13 +206,15 @@ export function useBitogranjaGame(simulationActive: boolean) {
                 : 'info';
         }
 
-        // Evaluate automatic liquidations for open leveraged positions
         const surviving: LeveragedPosition[] = [];
         const liquidated: LeveragedPosition[] = [];
+        let liqPointsPenalty = 0;
+
         for (const pos of prev.openPositions) {
           const snap = computePositionPnl(pos, nextMarket.priceUsd);
           if (snap.isLiquidated) {
             liquidated.push(pos);
+            liqPointsPenalty += Math.round(pos.marginUsd * 3.0);
           } else {
             surviving.push(pos);
           }
@@ -145,14 +224,15 @@ export function useBitogranjaGame(simulationActive: boolean) {
           const first = liquidated[0];
           liquidatedMsg =
             liquidated.length === 1
-              ? `¡LIQUIDADO! ${first.side} ${first.leverage}x (-${formatUsd(first.marginUsd)}) a ${formatUsd(nextMarket.priceUsd)}`
-              : `¡LIQUIDADO! ${liquidated.length} posiciones liquidadas a ${formatUsd(nextMarket.priceUsd)}`;
+              ? `¡LIQUIDADO! ${first.side} ${first.leverage}x (-${formatUsd(first.marginUsd)}, -${liqPointsPenalty} pts)`
+              : `¡LIQUIDADO! ${liquidated.length} posiciones liquidadas (-${liqPointsPenalty} pts)`;
         }
 
         return {
           ...prev,
           market: nextMarket,
           openPositions: surviving,
+          tradingScore: prev.tradingScore - liqPointsPenalty,
         };
       });
 
@@ -167,7 +247,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
     return () => window.clearInterval(marketId);
   }, [hydrated, simulationActive, notify]);
 
-  // Periodic simulated Interstitial Ad timer (disabled permanently once adsRemoved === true)
+  // Periodic simulated Interstitial Ad timer
   useEffect(() => {
     if (!hydrated || !simulationActive || state.adsRemoved) return;
 
@@ -180,7 +260,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
     return () => window.clearInterval(adTimer);
   }, [hydrated, simulationActive, state.adsRemoved]);
 
-  // Automatic localStorage save every 4 seconds & on visibilitychange/unload
+  // Auto-save every 4s & on page unload/hide
   useEffect(() => {
     if (!hydrated) return;
 
@@ -205,18 +285,17 @@ export function useBitogranjaGame(simulationActive: boolean) {
 
   const metrics = useMemo(() => computeGameMetrics(state), [state]);
 
-  // Alert SFX & notification on overheat, power cut, or room tier evolution
+  // Overheat & evolution alerts
   useEffect(() => {
     if (!simulationActive) return;
     if (metrics.isOverheating && !prevOverheatRef.current) {
       retroAudio.playOverheatAlert();
-      notify('¡Temperatura >80°C! Rendimiento reducido. Enfriá los rigs.', 'warning');
+      notify('¡Temperatura >80°C! Riesgo de rotura de equipos. Instalá refrigeración o usá Cryo.', 'warning');
     }
     prevOverheatRef.current = metrics.isOverheating;
 
     if (state.isPowerCut && !prevPowerCutRef.current) {
       retroAudio.playOverheatAlert();
-      notify('¡CORTE DE LUZ! Vendé BTO en el Mercado y pagá la factura en USD.', 'error');
     }
     prevPowerCutRef.current = state.isPowerCut;
 
@@ -235,52 +314,13 @@ export function useBitogranjaGame(simulationActive: boolean) {
     notify,
   ]);
 
-  const tapRoom = useCallback((): { cooledC: number; bonusBto: number; dynamoMode: boolean } => {
-    const curr = stateRef.current;
-    const currMetrics = computeGameMetrics(curr);
-
-    if (curr.isPowerCut) {
-      const emergencyBto = 0.35;
-      retroAudio.playClick();
-      setState((prev) => ({
-        ...prev,
-        bitocoins: prev.bitocoins + emergencyBto,
-        totalBitocoinsEarned: prev.totalBitocoinsEarned + emergencyBto,
-      }));
-      return { cooledC: 0, bonusBto: emergencyBto, dynamoMode: true };
-    }
-
-    const coolAmount = Math.min(curr.temperature - AMBIENT_TEMP_C, currMetrics.tapCoolPower);
-    const bonusBto = Math.max(0.06, currMetrics.bitocoinsPerSec * 0.25);
-
-    if (coolAmount > 0.3) {
-      retroAudio.playCool(false);
-    } else {
-      retroAudio.playClick();
-    }
-
-    setState((prev) => {
-      const nextXp = prev.xp + 0.25;
-      return {
-        ...prev,
-        temperature: Math.max(AMBIENT_TEMP_C, prev.temperature - currMetrics.tapCoolPower),
-        bitocoins: prev.bitocoins + bonusBto,
-        totalBitocoinsEarned: prev.totalBitocoinsEarned + bonusBto,
-        xp: nextXp,
-        level: computeLevelFromXp(nextXp),
-      };
-    });
-
-    return { cooledC: Math.max(0, coolAmount), bonusBto, dynamoMode: false };
-  }, []);
-
   const triggerCryoCooldown = useCallback(
     async (useRewardedAd: boolean) => {
       const curr = stateRef.current;
       if (!useRewardedAd) {
         if (curr.cryoCharges <= 0) {
           retroAudio.playError();
-          notify('Sin cargas Cryo. Usá el enfriamiento rápido o la tienda.', 'error');
+          notify('Sin cargas Cryo. Usá el enfriamiento rápido o comprá refrigeración.', 'error');
           return;
         }
         retroAudio.playCool(true);
@@ -293,7 +333,6 @@ export function useBitogranjaGame(simulationActive: boolean) {
         return;
       }
 
-      // Ad-free users get instant Cryo without waiting for a simulated ad!
       if (curr.adsRemoved) {
         retroAudio.playCool(true);
         setState((prev) => ({
@@ -324,45 +363,45 @@ export function useBitogranjaGame(simulationActive: boolean) {
 
   const payElectricityBill = useCallback(() => {
     const curr = stateRef.current;
-    if (curr.electricityBillUsd <= 0.005) {
+    const totalOwed = curr.overdueBillUsd + curr.electricityBillUsd;
+    if (totalOwed <= 0.005) {
       retroAudio.playClick();
-      notify('Tu factura eléctrica ya está al día.', 'info');
+      notify('No tenés saldo de luz pendiente.', 'info');
       return;
     }
     if (curr.usd <= 0.01) {
       retroAudio.playError();
-      notify('No tenés USD. Cambiá BTO por USD en la pestaña MERCADO.', 'error');
+      notify('No tenés USD. Vendé BTO en MERCADO (o liquidá un equipo usado).', 'error');
       return;
     }
 
-    const currMetrics = computeGameMetrics(curr);
-    const payment = Math.min(curr.usd, curr.electricityBillUsd);
-    const remainingBill = Math.max(0, curr.electricityBillUsd - payment);
-    const restoredPower =
-      curr.isPowerCut && remainingBill <= currMetrics.maxUnpaidBillUsd * 0.85;
+    // Prioritize paying overdue debt first to restore power, then current cycle consumption
+    const payOverdue = Math.min(curr.usd, curr.overdueBillUsd);
+    const usdLeftAfterOverdue = Math.max(0, curr.usd - payOverdue);
+    const payCurrent = Math.min(usdLeftAfterOverdue, curr.electricityBillUsd);
+    const totalPaid = payOverdue + payCurrent;
+    const remainingOverdue = Math.max(0, curr.overdueBillUsd - payOverdue);
+    const powerRestored = curr.isPowerCut && remainingOverdue <= 0.01;
 
     retroAudio.playCoinPlin();
-    setState((prev) => {
-      const nextBill = Math.max(0, prev.electricityBillUsd - payment);
-      const nextCut = prev.isPowerCut ? nextBill > currMetrics.maxUnpaidBillUsd * 0.85 : false;
-      return {
-        ...prev,
-        usd: Math.max(0, prev.usd - payment),
-        electricityBillUsd: nextBill,
-        totalPowerPaidUsd: prev.totalPowerPaidUsd + payment,
-        isPowerCut: nextCut,
-      };
-    });
+    setState((prev) => ({
+      ...prev,
+      usd: Math.max(0, prev.usd - totalPaid),
+      overdueBillUsd: remainingOverdue,
+      electricityBillUsd: Math.max(0, prev.electricityBillUsd - payCurrent),
+      totalPowerPaidUsd: prev.totalPowerPaidUsd + totalPaid,
+      isPowerCut: remainingOverdue > 0.01,
+      rentedSites: powerRestored
+        ? prev.rentedSites.map((r) => ({ ...r, daysRemaining: Math.max(r.daysRemaining, BILLING_CYCLE_DAYS) }))
+        : prev.rentedSites,
+    }));
 
-    if (restoredPower) {
-      notify(`¡Luz reconectada! Pagaste ${formatUsd(payment)} USD.`, 'success');
-    } else if (remainingBill <= 0.01) {
-      notify(`Factura de luz pagada (${formatUsd(payment)} USD).`, 'success');
+    if (powerRestored) {
+      notify(`¡Deuda saldada (${formatUsd(totalPaid)})! Suministro eléctrico reconectado.`, 'success');
+    } else if (remainingOverdue > 0.01) {
+      notify(`Abonaste ${formatUsd(totalPaid)}. Faltan ${formatUsd(remainingOverdue)} para reconectar.`, 'warning');
     } else {
-      notify(
-        `Pago parcial de ${formatUsd(payment)} USD. Restan ${formatUsd(remainingBill)}.`,
-        'warning'
-      );
+      notify(`Adelantaste ${formatUsd(totalPaid)} de la boleta de este mes.`, 'success');
     }
   }, [notify]);
 
@@ -377,15 +416,26 @@ export function useBitogranjaGame(simulationActive: boolean) {
       }
 
       const usdReceived = amount * curr.market.priceUsd;
+      // Spot trading score: selling above $1.15 reference awards points, panic selling below $0.75 costs a little
+      let spotTradePoints = 0;
+      if (curr.market.priceUsd >= 1.2) {
+        spotTradePoints = Math.round((curr.market.priceUsd - 1.15) * amount * 1.1);
+      } else if (curr.market.priceUsd <= 0.72) {
+        spotTradePoints = -Math.round((0.75 - curr.market.priceUsd) * amount * 0.8);
+      }
+
       retroAudio.playCoinPlin();
       setState((prev) => ({
         ...prev,
         bitocoins: Math.max(0, prev.bitocoins - amount),
         usd: prev.usd + usdReceived,
         totalUsdEarned: prev.totalUsdEarned + usdReceived,
+        tradingScore: prev.tradingScore + spotTradePoints,
       }));
       notify(
-        `Vendiste ${formatBto(amount, 2)} BTO a ${formatUsd(curr.market.priceUsd)} → +${formatUsd(usdReceived)} USD`,
+        `Vendiste ${formatBto(amount, 2)} BTO → +${formatUsd(usdReceived)}${
+          spotTradePoints !== 0 ? ` (${spotTradePoints > 0 ? '+' : ''}${spotTradePoints} pts)` : ''
+        }`,
         'success'
       );
     },
@@ -410,7 +460,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
         bitocoins: prev.bitocoins + btoReceived,
       }));
       notify(
-        `Compraste ${formatBto(btoReceived, 2)} BTO a ${formatUsd(curr.market.priceUsd)} (-${formatUsd(spend)} USD)`,
+        `Compraste ${formatBto(btoReceived, 2)} BTO a ${formatUsd(curr.market.priceUsd)} (-${formatUsd(spend)})`,
         'info'
       );
     },
@@ -451,7 +501,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
         openPositions: [pos, ...prev.openPositions],
       }));
       notify(
-        `Abriste ${side} ${leverage}x (${formatUsd(margin)}) · Entrada ${formatUsd(entryPrice)} · LIQ ${formatUsd(liquidationPrice)}`,
+        `Abriste ${side} ${leverage}x (${formatUsd(margin)}) · LIQ ${formatUsd(liquidationPrice)}`,
         side === 'LONG' ? 'success' : 'warning'
       );
     },
@@ -465,6 +515,9 @@ export function useBitogranjaGame(simulationActive: boolean) {
       if (!target) return;
 
       const snap = computePositionPnl(target, curr.market.priceUsd);
+      // Winning trades add leaderboard points; losing trades subtract points
+      const pointsDelta = Math.round(snap.pnlUsd * 2.5);
+
       if (snap.pnlUsd >= 0) {
         retroAudio.playCoinPlin();
       } else {
@@ -478,6 +531,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
           usd: prev.usd + snap.equityUsd,
           totalUsdEarned:
             snap.pnlUsd > 0 ? prev.totalUsdEarned + snap.pnlUsd : prev.totalUsdEarned,
+          tradingScore: prev.tradingScore + pointsDelta,
           openPositions: prev.openPositions.filter((p) => p.id !== positionId),
           xp: nextXp,
           level: computeLevelFromXp(nextXp),
@@ -485,7 +539,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
       });
 
       notify(
-        `Cerraste ${target.side} ${target.leverage}x: ${snap.pnlUsd >= 0 ? '+' : ''}${formatUsd(snap.pnlUsd)} (${snap.roePct >= 0 ? '+' : ''}${snap.roePct.toFixed(1)}%)`,
+        `Cerraste ${target.side} ${target.leverage}x: ${snap.pnlUsd >= 0 ? '+' : ''}${formatUsd(snap.pnlUsd)} (${pointsDelta >= 0 ? '+' : ''}${pointsDelta} pts)`,
         snap.pnlUsd >= 0 ? 'success' : 'warning'
       );
     },
@@ -497,12 +551,32 @@ export function useBitogranjaGame(simulationActive: boolean) {
       const def = HARDWARE_CATALOG.find((h) => h.id === defId);
       if (!def) return;
       const curr = stateRef.current;
+      const currMetrics = computeGameMetrics(curr);
+
       if (curr.level < def.unlockLevel) {
         retroAudio.playError();
         notify(`Requiere Nivel ${def.unlockLevel} para desbloquear.`, 'error');
         return;
       }
+      if (currMetrics.totalMachinesOwned >= currMetrics.maxTotalMachineSlots) {
+        retroAudio.playError();
+        notify(
+          `¡Lugar lleno (${currMetrics.totalMachinesOwned}/${currMetrics.maxTotalMachineSlots})! Comprá o alquilá otro lugar en LUGARES.`,
+          'warning'
+        );
+        return;
+      }
+
       const owned = curr.ownedHardware[defId] ?? 0;
+      if (owned >= currMetrics.maxUnitsPerHardwareType) {
+        retroAudio.playError();
+        notify(
+          `Máximo de ${currMetrics.maxUnitsPerHardwareType} unidades para ${def.name}. Expandí comprando/alquilando otro lugar.`,
+          'warning'
+        );
+        return;
+      }
+
       const costUsd = getHardwareUnitCostUsd(defId, owned);
       if (curr.usd < costUsd) {
         retroAudio.playError();
@@ -529,6 +603,89 @@ export function useBitogranjaGame(simulationActive: boolean) {
     [notify]
   );
 
+  const sellHardwareUnit = useCallback(
+    (defId: string) => {
+      const def = HARDWARE_CATALOG.find((h) => h.id === defId);
+      if (!def) return;
+      const curr = stateRef.current;
+      const currMetrics = computeGameMetrics(curr);
+      const owned = curr.ownedHardware[defId] ?? 0;
+      const broken = curr.brokenHardware[defId] ?? 0;
+      const inRepairCount = curr.activeRepairs.filter((r) => r.hardwareId === defId).length;
+
+      if (owned <= 0) return;
+      if (currMetrics.totalMachinesOwned <= 1) {
+        retroAudio.playError();
+        notify('No podés vender tu última máquina.', 'warning');
+        return;
+      }
+      if (owned <= inRepairCount) {
+        retroAudio.playError();
+        notify('Esperá a que termine la reparación antes de vender.', 'warning');
+        return;
+      }
+
+      const refundUsd = Math.max(15, Math.round(def.baseCostUsd * 0.5));
+      retroAudio.playCoinPlin();
+      setState((prev) => {
+        const nextOwned = Math.max(0, (prev.ownedHardware[defId] ?? 1) - 1);
+        const nextBroken = Math.min(nextOwned, broken);
+        return {
+          ...prev,
+          usd: prev.usd + refundUsd,
+          ownedHardware: { ...prev.ownedHardware, [defId]: nextOwned },
+          brokenHardware: { ...prev.brokenHardware, [defId]: nextBroken },
+        };
+      });
+      notify(`Vendiste 1x ${def.name} usada por +${formatUsd(refundUsd)} USD.`, 'info');
+    },
+    [notify]
+  );
+
+  const startRepairHardware = useCallback(
+    (defId: string) => {
+      const def = HARDWARE_CATALOG.find((h) => h.id === defId);
+      if (!def) return;
+      const curr = stateRef.current;
+      const broken = curr.brokenHardware[defId] ?? 0;
+      const alreadyRepairing = curr.activeRepairs.filter((r) => r.hardwareId === defId).length;
+
+      if (broken <= alreadyRepairing) {
+        retroAudio.playClick();
+        notify('Todas las unidades dañadas de este equipo ya están en reparación.', 'info');
+        return;
+      }
+
+      const quote = getRepairQuote(defId);
+      if (curr.usd < quote.costUsd) {
+        retroAudio.playError();
+        notify(`Necesitás ${formatUsd(quote.costUsd)} USD para reparar ${def.name}.`, 'error');
+        return;
+      }
+
+      const nowMs = Date.now();
+      const job: RepairJob = {
+        id: `rep_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
+        hardwareId: defId,
+        startedAt: nowMs,
+        finishesAt: nowMs + quote.durationSec * 1000,
+        costUsd: quote.costUsd,
+      };
+
+      retroAudio.playClick();
+      setState((prev) => ({
+        ...prev,
+        usd: prev.usd - quote.costUsd,
+        activeRepairs: [...prev.activeRepairs, job],
+      }));
+      notify(
+        `Reparando 1x ${def.name} (-${formatUsd(quote.costUsd)}, demora ${formatDuration(quote.durationSec)}).`,
+        'info'
+      );
+    },
+    [notify]
+  );
+
   const upgradeHardwareFirmware = useCallback(
     (defId: string) => {
       const def = HARDWARE_CATALOG.find((h) => h.id === defId);
@@ -541,6 +698,12 @@ export function useBitogranjaGame(simulationActive: boolean) {
         return;
       }
       const upgLvl = curr.hardwareUpgrades[defId] ?? 0;
+      if (upgLvl >= MAX_BIOS_UPGRADES_PER_TYPE) {
+        retroAudio.playError();
+        notify(`BIOS al máximo (${MAX_BIOS_UPGRADES_PER_TYPE}/${MAX_BIOS_UPGRADES_PER_TYPE}) para ${def.name}.`, 'info');
+        return;
+      }
+
       const costUsd = getHardwareUpgradeCostUsd(defId, upgLvl);
       if (curr.usd < costUsd) {
         retroAudio.playError();
@@ -562,7 +725,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
           level: computeLevelFromXp(nextXp),
         };
       });
-      notify(`BIOS v${upgLvl + 2} instalado en ${def.name} (+22% Hash).`, 'success');
+      notify(`BIOS ${upgLvl + 1}/${MAX_BIOS_UPGRADES_PER_TYPE} instalado en ${def.name} (+22% Hash).`, 'success');
     },
     [notify]
   );
@@ -595,12 +758,90 @@ export function useBitogranjaGame(simulationActive: boolean) {
             ...prev.ownedCooling,
             [defId]: (prev.ownedCooling[defId] ?? 0) + 1,
           },
-          temperature: Math.max(AMBIENT_TEMP_C, prev.temperature - 8),
+          temperature: Math.max(AMBIENT_TEMP_C, prev.temperature - 6),
           xp: nextXp,
           level: computeLevelFromXp(nextXp),
         };
       });
       notify(`Instalaste ${def.name} por ${formatUsd(costUsd)}.`, 'success');
+    },
+    [notify]
+  );
+
+  const buyFarmSite = useCallback(
+    (siteId: string) => {
+      const site = FARM_SITES_CATALOG.find((s) => s.id === siteId);
+      if (!site) return;
+      const curr = stateRef.current;
+      if (curr.level < site.unlockLevel) {
+        retroAudio.playError();
+        notify(`Requiere Nivel ${site.unlockLevel}.`, 'error');
+        return;
+      }
+      if (curr.usd < site.buyCostUsd) {
+        retroAudio.playError();
+        notify(`Necesitás ${formatUsd(site.buyCostUsd)} USD para comprar ${site.name}.`, 'error');
+        return;
+      }
+
+      retroAudio.playUpgrade();
+      setState((prev) => {
+        const nextXp = prev.xp + 250;
+        return {
+          ...prev,
+          usd: prev.usd - site.buyCostUsd,
+          ownedSites: {
+            ...prev.ownedSites,
+            [siteId]: (prev.ownedSites[siteId] ?? 0) + 1,
+          },
+          xp: nextXp,
+          level: computeLevelFromXp(nextXp),
+        };
+      });
+      notify(`¡Compraste ${site.name}! +${site.extraMachineSlots} espacios permanentes.`, 'success');
+    },
+    [notify]
+  );
+
+  const rentFarmSite = useCallback(
+    (siteId: string) => {
+      const site = FARM_SITES_CATALOG.find((s) => s.id === siteId);
+      if (!site) return;
+      const curr = stateRef.current;
+      if (curr.level < site.unlockLevel) {
+        retroAudio.playError();
+        notify(`Requiere Nivel ${site.unlockLevel}.`, 'error');
+        return;
+      }
+      if (curr.usd < site.rentCostUsd) {
+        retroAudio.playError();
+        notify(`Necesitás ${formatUsd(site.rentCostUsd)} USD para alquilar ${site.name}.`, 'error');
+        return;
+      }
+
+      const rental: ActiveSiteRental = {
+        id: `site_rent_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        siteDefId: site.id,
+        startedAt: Date.now(),
+        daysRemaining: BILLING_CYCLE_DAYS,
+        monthlyRentUsd: site.rentCostUsd,
+      };
+
+      retroAudio.playUpgrade();
+      setState((prev) => {
+        const nextXp = prev.xp + 120;
+        return {
+          ...prev,
+          usd: prev.usd - site.rentCostUsd,
+          rentedSites: [...prev.rentedSites, rental],
+          xp: nextXp,
+          level: computeLevelFromXp(nextXp),
+        };
+      });
+      notify(
+        `¡Alquilaste ${site.name} por 30 días! +${site.extraMachineSlots} espacios (${formatUsd(site.rentCostUsd)}/mes).`,
+        'success'
+      );
     },
     [notify]
   );
@@ -753,7 +994,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
 
       if (curr.neonGems < skin.costGems) {
         retroAudio.playError();
-        notify(`Necesitás ${skin.costGems} Gemas Neón. Podés conseguirlas en Gemas & IAP.`, 'error');
+        notify(`Necesitás ${skin.costGems} Gemas Neón. Podés conseguirlas en Gemas ($).`, 'error');
         return;
       }
 
@@ -821,6 +1062,13 @@ export function useBitogranjaGame(simulationActive: boolean) {
     [notify]
   );
 
+  const updatePlayerName = useCallback((name: string) => {
+    const clean = name.trim().slice(0, 16);
+    if (!clean) return;
+    setState((prev) => ({ ...prev, playerName: clean }));
+    notify(`Apodo actualizado a "${clean}".`, 'info');
+  }, [notify]);
+
   const dismissOfflineSummary = useCallback(() => {
     retroAudio.playCoinPlin();
     setOfflineSummary(null);
@@ -851,7 +1099,6 @@ export function useBitogranjaGame(simulationActive: boolean) {
     purchasingSku,
     interstitialOpen,
     overheatThreshold: OVERHEAT_THRESHOLD_C,
-    tapRoom,
     triggerCryoCooldown,
     payElectricityBill,
     sellBtoForUsd,
@@ -859,13 +1106,18 @@ export function useBitogranjaGame(simulationActive: boolean) {
     openLeveragedPosition,
     closeLeveragedPosition,
     buyHardware,
+    sellHardwareUnit,
+    startRepairHardware,
     upgradeHardwareFirmware,
     buyCooling,
+    buyFarmSite,
+    rentFarmSite,
     createStake,
     claimStake,
     purchaseIapPackage,
     buyOrEquipSkin,
     buyOrToggleCosmetic,
+    updatePlayerName,
     dismissOfflineSummary,
     closeInterstitial,
     resetProgress,

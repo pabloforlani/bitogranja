@@ -1,6 +1,7 @@
 import type {
   CoolingItemDef,
   CosmeticDef,
+  FarmSiteDef,
   HardwareItemDef,
   IapPackageDef,
   RoomSkinDef,
@@ -11,6 +12,16 @@ import type {
 export const BTO_PER_MH_PER_SEC = 0.00055;
 export const ELECTRICITY_USD_PER_KW_PER_SEC = 0.0115;
 
+/** 1 real minute = 1 game day; electricity bill is charged every 30 game days */
+export const SECONDS_PER_GAME_DAY = 60;
+export const BILLING_CYCLE_DAYS = 30;
+export const BILLING_CYCLE_SECONDS = SECONDS_PER_GAME_DAY * BILLING_CYCLE_DAYS;
+
+/** Hard limits per site & per hardware type */
+export const BASE_SITE_MACHINE_SLOTS = 10;
+export const MAX_MACHINES_PER_TYPE_PER_SITE = 10;
+export const MAX_BIOS_UPGRADES_PER_TYPE = 10;
+
 export const AMBIENT_TEMP_C = 28;
 export const OVERHEAT_THRESHOLD_C = 80;
 export const MAX_TEMP_C = 100;
@@ -19,9 +30,8 @@ export const ROOM_TIERS: RoomTierDef[] = [
   {
     id: 'gamer_room',
     name: 'Habitación Gamer',
-    subtitle: 'Nivel 1–5 · Inicio Clandestino',
+    subtitle: 'Nivel 1–5 · Sede Inicial',
     minLevel: 1,
-    maxUnpaidBillUsd: 18,
     backgroundPath: './assets/backgrounds/bg_tier1_gamer.png',
     accentColor: '#12d6f5',
   },
@@ -30,7 +40,6 @@ export const ROOM_TIERS: RoomTierDef[] = [
     name: 'Sótano Tech',
     subtitle: 'Nivel 6–11 · Taller de Rigs',
     minLevel: 6,
-    maxUnpaidBillUsd: 140,
     backgroundPath: './assets/backgrounds/bg_tier2_garage.png',
     accentColor: '#24f58c',
   },
@@ -39,7 +48,6 @@ export const ROOM_TIERS: RoomTierDef[] = [
     name: 'Nave de Minado',
     subtitle: 'Nivel 12–17 · Escala Industrial',
     minLevel: 12,
-    maxUnpaidBillUsd: 950,
     backgroundPath: './assets/backgrounds/bg_tier3_warehouse.png',
     accentColor: '#f5aa14',
   },
@@ -48,16 +56,54 @@ export const ROOM_TIERS: RoomTierDef[] = [
     name: 'Granja Cryo-Industrial',
     subtitle: 'Nivel 18+ · Megacentro de Datos',
     minLevel: 18,
-    maxUnpaidBillUsd: 7500,
     backgroundPath: './assets/backgrounds/bg_tier4_datacenter.png',
     accentColor: '#99f6ff',
   },
 ];
 
 /**
- * 6 Famous-Theme 16-bit Pixel Art Room Skins (purchasable exclusively with Neon Gems).
- * Purely visual — zero pay-to-win stats.
+ * Extra mining locations players can BUY (permanent) or RENT (30 game days)
+ * once they fill their current farm capacity (10 machines per location).
  */
+export const FARM_SITES_CATALOG: FarmSiteDef[] = [
+  {
+    id: 'site_garage_box',
+    name: 'Cochera Eléctrica',
+    description: 'Suma +10 espacios de máquinas y +10 cupo por tipo. Ideal como segunda sede.',
+    extraMachineSlots: 10,
+    buyCostUsd: 1800,
+    rentCostUsd: 380,
+    unlockLevel: 1,
+  },
+  {
+    id: 'site_industrial_loft',
+    name: 'Galpón Industrial',
+    description: 'Suma +10 espacios de máquinas con tablero trifásico para rigs pesados.',
+    extraMachineSlots: 10,
+    buyCostUsd: 14500,
+    rentCostUsd: 2900,
+    unlockLevel: 5,
+  },
+  {
+    id: 'site_datacenter_hall',
+    name: 'Nave Data Center',
+    description: 'Suma +10 espacios de máquinas de grado corporativo para clusters ASIC.',
+    extraMachineSlots: 10,
+    buyCostUsd: 95000,
+    rentCostUsd: 18500,
+    unlockLevel: 10,
+  },
+  {
+    id: 'site_cryo_bunker',
+    name: 'Búnker Criogénico',
+    description: 'Suma +10 espacios de alta densidad preparados para núcleos Cryo-Quantum.',
+    extraMachineSlots: 10,
+    buyCostUsd: 620000,
+    rentCostUsd: 115000,
+    unlockLevel: 15,
+  },
+];
+
 export const ROOM_SKINS_CATALOG: RoomSkinDef[] = [
   {
     id: 'skin_cyber_tokyo',
@@ -206,10 +252,9 @@ export const COOLING_CATALOG: CoolingItemDef[] = [
   {
     id: 'fan_turbo',
     name: 'Ventilador Turbo 16-Bit',
-    description: 'Flujo de aire directo para contener tus primeras placas.',
+    description: 'Flujo de aire directo para mantener tus primeras placas debajo de 80°C.',
     iconPath: './assets/icons/fan_cooling.png',
     coolingPerSec: 0.72,
-    tapCoolBonus: 1.4,
     powerWatts: 65,
     baseCostUsd: 24,
     costMultiplier: 1.48,
@@ -222,7 +267,6 @@ export const COOLING_CATALOG: CoolingItemDef[] = [
     description: 'Evacúa el aire caliente del cuarto hacia el exterior.',
     iconPath: './assets/icons/fan_cooling.png',
     coolingPerSec: 2.5,
-    tapCoolBonus: 2.6,
     powerWatts: 240,
     baseCostUsd: 210,
     costMultiplier: 1.5,
@@ -235,7 +279,6 @@ export const COOLING_CATALOG: CoolingItemDef[] = [
     description: 'Radiadores con refrigerante conductor para cargas de sótano y nave.',
     iconPath: './assets/icons/fan_cooling.png',
     coolingPerSec: 7.8,
-    tapCoolBonus: 4.5,
     powerWatts: 720,
     baseCostUsd: 2400,
     costMultiplier: 1.52,
@@ -245,10 +288,9 @@ export const COOLING_CATALOG: CoolingItemDef[] = [
   {
     id: 'cryo_chiller',
     name: 'Chiller Criogénico N2',
-    description: 'Unidad térmica de data center para soportar múltiples TH/s.',
+    description: 'Unidad térmica de data center para soportar múltiples TH/s sin roturas.',
     iconPath: './assets/icons/fan_cooling.png',
     coolingPerSec: 24.0,
-    tapCoolBonus: 8.5,
     powerWatts: 2100,
     baseCostUsd: 34000,
     costMultiplier: 1.55,

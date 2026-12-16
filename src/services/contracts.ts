@@ -3,13 +3,15 @@ import type {
   BillingPurchaseResult,
   GameState,
   IapPackageDef,
+  LeaderboardCategory,
+  LeaderboardEntry,
   OfflineEarningsSummary,
 } from '../models/game';
 
 /**
  * Decoupled service contracts designed for seamless migration from local storage /
  * simulated adapters to Firebase Auth, Cloud Firestore (with server-side offline
- * validation), Google Play Billing, and AdMob Rewarded Video on Android.
+ * validation & global leaderboards), Google Play Billing, and AdMob Rewarded Video on Android.
  */
 
 export interface IAuthService {
@@ -37,4 +39,12 @@ export interface IRewardedAdService {
   readonly providerName: string;
   isAdReady(): boolean;
   showCoolingRewardedAd(onProgress?: (remainingSec: number) => void): Promise<boolean>;
+}
+
+export interface ILeaderboardService {
+  readonly providerName: string;
+  getRankings(
+    category: LeaderboardCategory,
+    currentUserEntry: LeaderboardEntry
+  ): Promise<{ entries: LeaderboardEntry[]; currentUserRank: number }>;
 }

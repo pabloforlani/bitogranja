@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   COOLING_CATALOG,
   COSMETICS_CATALOG,
+  FARM_SITES_CATALOG,
   GEM_MINI_PACKAGES,
   HARDWARE_CATALOG,
   IAP_PACKAGES,
+  MAX_BIOS_UPGRADES_PER_TYPE,
   REMOVE_ADS_PACKAGE,
   ROOM_SKINS_CATALOG,
 } from '../data/catalog';
@@ -17,9 +19,10 @@ import {
   getCoolingUnitCostUsd,
   getHardwareUnitCostUsd,
   getHardwareUpgradeCostUsd,
+  getRepairQuote,
 } from '../engine/miningEngine';
-import type { GameState, LeverageOption, PositionSide } from '../models/game';
-import { formatBto, formatHashrate, formatUsd, formatWatts } from '../utils/format';
+import type { GameMetrics, GameState, LeverageOption, PositionSide } from '../models/game';
+import { formatBto, formatDuration, formatHashrate, formatUsd, formatWatts } from '../utils/format';
 
 export type StoreTabId = 'hardware' | 'market' | 'shop';
 
@@ -27,10 +30,15 @@ interface BottomStoreProps {
   activeTab: StoreTabId;
   onChangeTab: (tab: StoreTabId) => void;
   state: GameState;
+  metrics: GameMetrics;
   purchasingSku: string | null;
   onBuyHardware: (id: string) => void;
+  onSellHardware: (id: string) => void;
+  onRepairHardware: (id: string) => void;
   onUpgradeHardware: (id: string) => void;
   onBuyCooling: (id: string) => void;
+  onBuySite: (siteId: string) => void;
+  onRentSite: (siteId: string) => void;
   onSellBto: (btoAmount: number) => void;
   onBuyBto: (usdAmount: number) => void;
   onOpenPosition: (side: PositionSide, leverage: LeverageOption, marginUsd: number) => void;
@@ -46,10 +54,15 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
   activeTab,
   onChangeTab,
   state,
+  metrics,
   purchasingSku,
   onBuyHardware,
+  onSellHardware,
+  onRepairHardware,
   onUpgradeHardware,
   onBuyCooling,
+  onBuySite,
+  onRentSite,
   onSellBto,
   onBuyBto,
   onOpenPosition,
@@ -58,12 +71,21 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
   onBuyOrEquipSkin,
   onBuyOrToggleCosmetic,
 }) => {
+  const [hwSection, setHwSection] = useState<'rigs' | 'cooling' | 'sites'>('rigs');
   const [marketView, setMarketView] = useState<'spot' | 'futures'>('spot');
   const [tradeMode, setTradeMode] = useState<'sell' | 'buy'>('sell');
   const [futuresSide, setFuturesSide] = useState<PositionSide>('LONG');
   const [leverage, setLeverage] = useState<LeverageOption>(5);
   const [marginFraction, setMarginFraction] = useState<number>(0.25);
   const [shopSection, setShopSection] = useState<'skins' | 'gems' | 'cosmetics'>('skins');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // 1s clock for live repair countdowns
+  useEffect(() => {
+    if (state.activeRepairs.length === 0) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [state.activeRepairs.length]);
 
   const market = state.market;
   const regimeProfile = REGIME_PROFILES[market.regime];
@@ -72,7 +94,6 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
     market.previousPriceUsd > 0 ? (priceDelta / market.previousPriceUsd) * 100 : 0;
   const isUp = priceDelta >= 0;
 
-  // Build crisp SVG polyline points for the live BTO/USD market chart
   const chartW = 320;
   const chartH = 70;
   const history = market.history.length >= 2 ? market.history : [market.priceUsd, market.priceUsd];
@@ -100,11 +121,12 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
           ? '#ff3355'
           : '#12d6f5';
 
-  // Futures order preview values
   const previewMargin = Number((state.usd * marginFraction).toFixed(2));
   const previewNotional = previewMargin * leverage;
   const previewLiq = computeLiquidationPrice(futuresSide, market.priceUsd, leverage);
   const canOpenFutures = previewMargin >= 2 && state.openPositions.length < 5;
+
+  const farmIsFull = metrics.totalMachinesOwned >= metrics.maxTotalMachineSlots;
 
   return (
     <section
@@ -127,6 +149,11 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
         >
           <img src="./assets/icons/hardware_gpu.png" alt="" className="pixelated h-4 w-4" />
           <span>HARDWARE</span>
+          {metrics.totalBrokenMachines > 0 && (
+            <span className="bg-[#ff3355] px-1 text-[8px] text-white">
+              {metrics.totalBrokenMachines}
+            </span>
+          )}
         </button>
 
         <button
@@ -169,168 +196,384 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
 
       {/* Scrollable Tab Content */}
       <div className="pixel-scroll flex-1 overflow-y-auto p-2.5 space-y-2.5">
-        {/* TAB 1: HARDWARE & COOLING (USD) */}
+        {/* TAB 1: HARDWARE, COOLING & FARM SITES */}
         {activeTab === 'hardware' && (
           <>
-            <div className="flex items-center justify-between px-0.5">
-              <span className="font-pixel-ui text-[10px] text-[#12d6f5]">
-                PLACAS Y RIGS (SE COMPRAN EN USD)
+            {/* Farm Capacity Strip + Sub-tabs */}
+            <div
+              className={`flex items-center justify-between border px-2 py-1 text-[9px] ${
+                farmIsFull
+                  ? 'border-[#f5aa14] bg-[#291b06] text-[#ffe45e]'
+                  : 'border-[#243052] bg-[#080c1a] text-[#99f6ff]'
+              }`}
+            >
+              <span>
+                LUGAR: <strong>{metrics.totalMachinesOwned}/{metrics.maxTotalMachineSlots}</strong> MÁQ. · {metrics.activeSitesCount} SEDE(S)
               </span>
-              <span className="font-pixel-ui text-[9px] text-[#24f58c]">
-                SALDO {formatUsd(state.usd, 2)}
-              </span>
+              {farmIsFull && (
+                <button
+                  type="button"
+                  onClick={() => setHwSection('sites')}
+                  className="bg-[#f5aa14] px-1.5 py-0.5 font-pixel-title text-[7px] text-[#060812] cursor-pointer"
+                >
+                  EXPANDIR +
+                </button>
+              )}
             </div>
 
-            {HARDWARE_CATALOG.map((hw) => {
-              const owned = state.ownedHardware[hw.id] ?? 0;
-              const upgLvl = state.hardwareUpgrades[hw.id] ?? 0;
-              const unitCostUsd = getHardwareUnitCostUsd(hw.id, owned);
-              const upgCostUsd = getHardwareUpgradeCostUsd(hw.id, upgLvl);
-              const unlocked = state.level >= hw.unlockLevel;
-              const canBuy = unlocked && state.usd >= unitCostUsd;
-              const canUpg = owned > 0 && state.usd >= upgCostUsd;
-              const unitHash = hw.baseHashrateMhs * (1 + upgLvl * 0.22);
+            <div className="grid grid-cols-3 gap-1">
+              <button
+                id="hw-subtab-rigs"
+                type="button"
+                onClick={() => setHwSection('rigs')}
+                className={`pixel-btn py-1.5 font-pixel-ui text-[9px] ${
+                  hwSection === 'rigs'
+                    ? 'bg-[#173659] text-[#99f6ff]'
+                    : 'bg-[#101730] text-[#8da3cc]'
+                }`}
+              >
+                MÁQUINAS
+              </button>
+              <button
+                id="hw-subtab-cooling"
+                type="button"
+                onClick={() => setHwSection('cooling')}
+                className={`pixel-btn py-1.5 font-pixel-ui text-[9px] ${
+                  hwSection === 'cooling'
+                    ? 'bg-[#0e4259] text-[#99f6ff]'
+                    : 'bg-[#101730] text-[#8da3cc]'
+                }`}
+              >
+                REFRIG.
+              </button>
+              <button
+                id="hw-subtab-sites"
+                type="button"
+                onClick={() => setHwSection('sites')}
+                className={`pixel-btn py-1.5 font-pixel-ui text-[9px] ${
+                  hwSection === 'sites'
+                    ? 'bg-[#3b2910] text-[#ffe45e]'
+                    : 'bg-[#101730] text-[#8da3cc]'
+                }`}
+              >
+                LUGARES (+10)
+              </button>
+            </div>
 
-              return (
-                <div
-                  key={hw.id}
-                  className={`border-2 p-2 ${
-                    unlocked
-                      ? 'border-[#243359] bg-[#0a0f22]'
-                      : 'border-[#1a223d] bg-[#070a17] opacity-75'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
+            {/* SUB-TAB 1A: MINING MACHINES (MAX 10/TYPE/SITE, MAX 10 BIOS, REPAIRS) */}
+            {hwSection === 'rigs' && (
+              <div className="space-y-2">
+                {HARDWARE_CATALOG.map((hw) => {
+                  const owned = state.ownedHardware[hw.id] ?? 0;
+                  const broken = Math.min(owned, state.brokenHardware[hw.id] ?? 0);
+                  const upgLvl = state.hardwareUpgrades[hw.id] ?? 0;
+                  const stress = state.thermalStress[hw.id] ?? 0;
+                  const activeHwRepairs = state.activeRepairs.filter((r) => r.hardwareId === hw.id);
+                  const unqueuedBroken = Math.max(0, broken - activeHwRepairs.length);
+                  const repairQuote = getRepairQuote(hw.id);
+
+                  const unitCostUsd = getHardwareUnitCostUsd(hw.id, owned);
+                  const upgCostUsd = getHardwareUpgradeCostUsd(hw.id, upgLvl);
+                  const sellRefund = Math.max(15, Math.round(hw.baseCostUsd * 0.5));
+
+                  const unlocked = state.level >= hw.unlockLevel;
+                  const typeAtCap = owned >= metrics.maxUnitsPerHardwareType;
+                  const biosAtCap = upgLvl >= MAX_BIOS_UPGRADES_PER_TYPE;
+
+                  const canBuy = unlocked && !farmIsFull && !typeAtCap && state.usd >= unitCostUsd;
+                  const canUpg = owned > 0 && !biosAtCap && state.usd >= upgCostUsd;
+                  const unitHash = hw.baseHashrateMhs * (1 + upgLvl * 0.22);
+
+                  return (
                     <div
-                      className="pixelated h-12 w-12 shrink-0 border border-[#243052] bg-[#060812]"
-                      style={{
-                        backgroundImage: `url(${hw.spritePath})`,
-                        backgroundRepeat: 'no-repeat',
-                        backgroundSize: '192px 48px',
-                        backgroundPosition: '0px 0px',
-                      }}
-                    />
+                      key={hw.id}
+                      className={`border-2 p-2 ${
+                        broken > 0
+                          ? 'border-[#ff3355] bg-[#1c0912]'
+                          : unlocked
+                            ? 'border-[#243359] bg-[#0a0f22]'
+                            : 'border-[#1a223d] bg-[#070a17] opacity-75'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className="pixelated h-12 w-12 shrink-0 border border-[#243052] bg-[#060812]"
+                          style={{
+                            backgroundImage: `url(${hw.spritePath})`,
+                            backgroundRepeat: 'no-repeat',
+                            backgroundSize: '192px 48px',
+                            backgroundPosition: '0px 0px',
+                          }}
+                        />
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="truncate font-pixel-ui text-[11px] text-[#e6f7ff]">
-                          {hw.name}
-                        </span>
-                        <span className="shrink-0 bg-[#172345] px-1.5 py-0.5 font-pixel-ui text-[9px] text-[#99f6ff]">
-                          x{owned}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-[9px] leading-snug text-[#8da3cc]">
-                        +{formatHashrate(unitHash)} ·{' '}
-                        <span className="text-[#ffe45e]">{formatWatts(hw.powerWatts)}</span> · Calor +
-                        {hw.baseHeatPerSec.toFixed(1)}
-                      </p>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="truncate font-pixel-ui text-[10px] text-[#e6f7ff]">
+                              {hw.name}
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <span className="bg-[#172345] px-1.5 py-0.5 font-pixel-ui text-[8px] text-[#99f6ff]">
+                                {owned}/{metrics.maxUnitsPerHardwareType}
+                              </span>
+                              <span className="bg-[#241b40] px-1 py-0.5 font-pixel-ui text-[8px] text-[#ffabf0]">
+                                BIOS {upgLvl}/{MAX_BIOS_UPGRADES_PER_TYPE}
+                              </span>
+                            </div>
+                          </div>
 
-                      {unlocked ? (
-                        <div className="mt-1.5 flex items-center gap-1.5">
-                          <button
-                            id={`buy-hw-${hw.id}`}
-                            type="button"
-                            disabled={!canBuy}
-                            onClick={() => onBuyHardware(hw.id)}
-                            className="pixel-btn flex-1 bg-[#146e48] py-1 font-pixel-ui text-[9px] text-[#e6fff2] hover:bg-[#198c5c]"
-                          >
-                            COMPRAR · {formatUsd(unitCostUsd, 0)}
-                          </button>
+                          <p className="mt-0.5 text-[8px] leading-snug text-[#8da3cc]">
+                            +{formatHashrate(unitHash)} ·{' '}
+                            <span className="text-[#ffe45e]">{formatWatts(hw.powerWatts)}</span> · Calor +
+                            {hw.baseHeatPerSec.toFixed(1)}
+                            {stress > 0 && (
+                              <span className="ml-1 text-[#ff99aa]">· Desgaste {stress}</span>
+                            )}
+                          </p>
 
-                          {owned > 0 && (
-                            <button
-                              id={`upg-hw-${hw.id}`}
-                              type="button"
-                              disabled={!canUpg}
-                              onClick={() => onUpgradeHardware(hw.id)}
-                              className="pixel-btn bg-[#24366b] px-2 py-1 font-pixel-ui text-[9px] text-[#99f6ff] hover:bg-[#314a91]"
-                              title="+22% Hashrate a todas las unidades de este rig"
-                            >
-                              BIOS v{upgLvl + 2} · {formatUsd(upgCostUsd, 0)}
-                            </button>
+                          {unlocked ? (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                              <button
+                                id={`buy-hw-${hw.id}`}
+                                type="button"
+                                disabled={!canBuy}
+                                onClick={() => onBuyHardware(hw.id)}
+                                className="pixel-btn flex-1 bg-[#146e48] py-1 px-1.5 font-pixel-ui text-[8px] text-[#e6fff2] hover:bg-[#198c5c]"
+                              >
+                                {farmIsFull
+                                  ? 'LUGAR LLENO'
+                                  : typeAtCap
+                                    ? `MÁX ${metrics.maxUnitsPerHardwareType}/${metrics.maxUnitsPerHardwareType}`
+                                    : `COMPRAR · ${formatUsd(unitCostUsd, 0)}`}
+                              </button>
+
+                              {owned > 0 && (
+                                <button
+                                  id={`upg-hw-${hw.id}`}
+                                  type="button"
+                                  disabled={!canUpg}
+                                  onClick={() => onUpgradeHardware(hw.id)}
+                                  className="pixel-btn bg-[#24366b] px-1.5 py-1 font-pixel-ui text-[8px] text-[#99f6ff] hover:bg-[#314a91]"
+                                >
+                                  {biosAtCap
+                                    ? 'BIOS MÁX'
+                                    : `BIOS +1 · ${formatUsd(upgCostUsd, 0)}`}
+                                </button>
+                              )}
+
+                              {owned > 0 && metrics.totalMachinesOwned > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => onSellHardware(hw.id)}
+                                  className="pixel-btn bg-[#381822] px-1.5 py-1 font-pixel-ui text-[8px] text-[#ff99aa]"
+                                  title="Vender 1 unidad usada al 50% en USD"
+                                >
+                                  VENDER +{formatUsd(sellRefund, 0)}
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="mt-1.5 border border-[#243052] bg-[#060812] px-2 py-1 font-pixel-ui text-[8px] text-[#f5aa14]">
+                              BLOQUEADO · ALCANZÁ NIVEL {hw.unlockLevel}
+                            </div>
                           )}
                         </div>
-                      ) : (
-                        <div className="mt-1.5 border border-[#243052] bg-[#060812] px-2 py-1 font-pixel-ui text-[9px] text-[#f5aa14]">
-                          BLOQUEADO · ALCANZÁ NIVEL {hw.unlockLevel}
+                      </div>
+
+                      {/* Broken / Repair Controls */}
+                      {broken > 0 && (
+                        <div className="mt-2 space-y-1 border-t border-[#ff3355]/40 pt-1.5">
+                          <div className="flex items-center justify-between gap-2 text-[8px]">
+                            <span className="font-pixel-title text-[#ff6677]">
+                              ⚠ {broken} UNIDAD(ES) DAÑADA(S)
+                            </span>
+                            {unqueuedBroken > 0 && (
+                              <button
+                                id={`repair-hw-${hw.id}`}
+                                type="button"
+                                disabled={state.usd < repairQuote.costUsd}
+                                onClick={() => onRepairHardware(hw.id)}
+                                className="pixel-btn bg-[#d97c14] px-2 py-1 font-pixel-title text-[7px] text-[#060812]"
+                              >
+                                REPARAR · {formatUsd(repairQuote.costUsd, 0)} (
+                                {formatDuration(repairQuote.durationSec)})
+                              </button>
+                            )}
+                          </div>
+
+                          {activeHwRepairs.map((job) => {
+                            const remSec = Math.max(0, Math.ceil((job.finishesAt - nowMs) / 1000));
+                            const totalSec = Math.max(1, (job.finishesAt - job.startedAt) / 1000);
+                            const pct = Math.min(100, Math.max(4, ((totalSec - remSec) / totalSec) * 100));
+                            return (
+                              <div key={job.id} className="flex items-center gap-2 text-[8px]">
+                                <span className="text-[#ffe45e] shrink-0">🔧 {formatDuration(remSec)}</span>
+                                <div className="h-2 flex-1 border border-[#243052] bg-[#060812]">
+                                  <div
+                                    className="h-full bg-[#ffe45e] transition-all"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
-                  </div>
-                </div>
-              );
-            })}
+                  );
+                })}
+              </div>
+            )}
 
-            <div className="flex items-center justify-between px-0.5 pt-2">
-              <span className="font-pixel-ui text-[10px] text-[#99f6ff]">
-                REFRIGERACIÓN Y VENTILADORES (USD)
-              </span>
-              <span className="font-pixel-ui text-[9px] text-[#5f75a6]">
-                EVITA &gt;80°C
-              </span>
-            </div>
+            {/* SUB-TAB 1B: COOLING SYSTEMS */}
+            {hwSection === 'cooling' && (
+              <div className="space-y-2">
+                <p className="px-0.5 text-[8px] text-[#99f6ff]">
+                  Mantené la temperatura debajo de 80°C para evitar pérdida de hash y rotura de equipos.
+                </p>
+                {COOLING_CATALOG.map((cool) => {
+                  const owned = state.ownedCooling[cool.id] ?? 0;
+                  const costUsd = getCoolingUnitCostUsd(cool.id, owned);
+                  const unlocked = state.level >= cool.unlockLevel;
+                  const canBuy = unlocked && state.usd >= costUsd;
 
-            {COOLING_CATALOG.map((cool) => {
-              const owned = state.ownedCooling[cool.id] ?? 0;
-              const costUsd = getCoolingUnitCostUsd(cool.id, owned);
-              const unlocked = state.level >= cool.unlockLevel;
-              const canBuy = unlocked && state.usd >= costUsd;
-
-              return (
-                <div
-                  key={cool.id}
-                  className={`flex items-center gap-2.5 border-2 p-2 ${
-                    unlocked
-                      ? 'border-[#1d3b54] bg-[#091224]'
-                      : 'border-[#1a223d] bg-[#070a17] opacity-75'
-                  }`}
-                >
-                  <img
-                    src={cool.iconPath}
-                    alt=""
-                    className="pixelated h-10 w-10 shrink-0 border border-[#1d3b54] bg-[#060812] p-1"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between">
-                      <span className="truncate font-pixel-ui text-[11px] text-[#e6f7ff]">
-                        {cool.name}
-                      </span>
-                      <span className="bg-[#0e324a] px-1.5 py-0.5 font-pixel-ui text-[9px] text-[#99f6ff]">
-                        x{owned}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[9px] text-[#8da3cc]">
-                      Enfría -{cool.coolingPerSec.toFixed(1)}/s ·{' '}
-                      <span className="text-[#ffe45e]">{formatWatts(cool.powerWatts)}</span> · Toque -
-                      {cool.tapCoolBonus}°C
-                    </p>
-                    {unlocked ? (
-                      <button
-                        id={`buy-cool-${cool.id}`}
-                        type="button"
-                        disabled={!canBuy}
-                        onClick={() => onBuyCooling(cool.id)}
-                        className="pixel-btn mt-1.5 w-full bg-[#0e5673] py-1 font-pixel-ui text-[9px] text-[#e6f9ff] hover:bg-[#147299]"
-                      >
-                        INSTALAR · {formatUsd(costUsd, 0)}
-                      </button>
-                    ) : (
-                      <div className="mt-1 border border-[#243052] bg-[#060812] px-2 py-0.5 font-pixel-ui text-[9px] text-[#f5aa14]">
-                        REQUIERE NIVEL {cool.unlockLevel}
+                  return (
+                    <div
+                      key={cool.id}
+                      className={`flex items-center gap-2.5 border-2 p-2 ${
+                        unlocked
+                          ? 'border-[#1d3b54] bg-[#091224]'
+                          : 'border-[#1a223d] bg-[#070a17] opacity-75'
+                      }`}
+                    >
+                      <img
+                        src={cool.iconPath}
+                        alt=""
+                        className="pixelated h-10 w-10 shrink-0 border border-[#1d3b54] bg-[#060812] p-1"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between">
+                          <span className="truncate font-pixel-ui text-[10px] text-[#e6f7ff]">
+                            {cool.name}
+                          </span>
+                          <span className="bg-[#0e324a] px-1.5 py-0.5 font-pixel-ui text-[9px] text-[#99f6ff]">
+                            x{owned}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[9px] text-[#8da3cc]">
+                          Disipación -{cool.coolingPerSec.toFixed(1)}/s ·{' '}
+                          <span className="text-[#ffe45e]">{formatWatts(cool.powerWatts)}</span>
+                        </p>
+                        {unlocked ? (
+                          <button
+                            id={`buy-cool-${cool.id}`}
+                            type="button"
+                            disabled={!canBuy}
+                            onClick={() => onBuyCooling(cool.id)}
+                            className="pixel-btn mt-1.5 w-full bg-[#0e5673] py-1 font-pixel-ui text-[9px] text-[#e6f9ff] hover:bg-[#147299]"
+                          >
+                            INSTALAR · {formatUsd(costUsd, 0)}
+                          </button>
+                        ) : (
+                          <div className="mt-1 border border-[#243052] bg-[#060812] px-2 py-0.5 font-pixel-ui text-[9px] text-[#f5aa14]">
+                            REQUIERE NIVEL {cool.unlockLevel}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* SUB-TAB 1C: EXPAND FARM SITES (BUY PERMANENT OR RENT 30 DAYS) */}
+            {hwSection === 'sites' && (
+              <div className="space-y-2">
+                <div className="border border-[#243359] bg-[#080c1a] p-2 text-[9px] text-[#99f6ff]">
+                  Cada lugar suma <strong>+10 espacios de máquinas</strong> y amplía en +10 el cupo por tipo.
+                  Podés <strong>alquilar</strong> (se cobra cada 30 días junto a la luz) o <strong>comprar</strong> para siempre.
                 </div>
-              );
-            })}
+
+                {state.rentedSites.length > 0 && (
+                  <div className="border border-[#f5aa14]/60 bg-[#241908] p-2 space-y-1">
+                    <div className="font-pixel-ui text-[9px] text-[#ffe45e]">
+                      LUGARES ALQUILADOS ACTIVOS ({state.rentedSites.length})
+                    </div>
+                    {state.rentedSites.map((rent) => {
+                      const def = FARM_SITES_CATALOG.find((s) => s.id === rent.siteDefId);
+                      return (
+                        <div key={rent.id} className="flex justify-between text-[8px] text-[#e6f7ff]">
+                          <span>{def?.name ?? 'Sede'} (+10 slots)</span>
+                          <span className="text-[#ffe45e]">
+                            {formatUsd(rent.monthlyRentUsd, 0)}/mes · {rent.daysRemaining}d
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {FARM_SITES_CATALOG.map((site) => {
+                  const ownedQty = state.ownedSites[site.id] ?? 0;
+                  const unlocked = state.level >= site.unlockLevel;
+                  const canBuy = unlocked && state.usd >= site.buyCostUsd;
+                  const canRent = unlocked && state.usd >= site.rentCostUsd;
+
+                  return (
+                    <div
+                      key={site.id}
+                      className={`border-2 p-2 ${
+                        unlocked
+                          ? 'border-[#3b2e16] bg-[#120f08]'
+                          : 'border-[#1a223d] bg-[#070a17] opacity-75'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-pixel-ui text-[10px] text-[#ffe45e]">
+                          {site.name}
+                        </span>
+                        <span className="bg-[#292010] px-1.5 py-0.5 font-pixel-ui text-[8px] text-[#24f58c]">
+                          +{site.extraMachineSlots} MÁQ · PROPIOS: {ownedQty}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[8px] text-[#b8c4db]">{site.description}</p>
+
+                      {unlocked ? (
+                        <div className="mt-2 grid grid-cols-2 gap-1.5">
+                          <button
+                            id={`rent-site-${site.id}`}
+                            type="button"
+                            disabled={!canRent}
+                            onClick={() => onRentSite(site.id)}
+                            className="pixel-btn bg-[#7a4f0a] py-1.5 font-pixel-ui text-[8px] text-[#fff7bd]"
+                          >
+                            ALQUILAR · {formatUsd(site.rentCostUsd, 0)}/30d
+                          </button>
+                          <button
+                            id={`buy-site-${site.id}`}
+                            type="button"
+                            disabled={!canBuy}
+                            onClick={() => onBuySite(site.id)}
+                            className="pixel-btn bg-[#146e48] py-1.5 font-pixel-ui text-[8px] text-[#e6fff2]"
+                          >
+                            COMPRAR · {formatUsd(site.buyCostUsd, 0)}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="mt-1.5 border border-[#243052] bg-[#060812] px-2 py-1 font-pixel-ui text-[8px] text-[#f5aa14]">
+                          BLOQUEADO · REQUIERE NIVEL {site.unlockLevel}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </>
         )}
 
         {/* TAB 2: LIVE BTO / USD EXCHANGE + LEVERAGED LONG/SHORT FUTURES */}
         {activeTab === 'market' && (
           <div className="space-y-2.5">
-            {/* Live Price Chart & Regime */}
             <div className="border-2 border-[#243359] bg-[#080d1d] p-2">
               <div className="flex items-center justify-between gap-2">
                 <div>
@@ -370,7 +613,6 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
                 </div>
               </div>
 
-              {/* Retro Price Chart with open position entry markers */}
               <div className="mt-1.5 border border-[#1d2b4f] bg-[#040712] p-1">
                 <svg
                   viewBox={`0 0 ${chartW} ${chartH}`}
@@ -382,7 +624,6 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
                   <line x1="0" y1="36" x2={chartW} y2="36" stroke="#141f3d" strokeDasharray="3 3" />
                   <line x1="0" y1="54" x2={chartW} y2="54" stroke="#141f3d" strokeDasharray="3 3" />
 
-                  {/* Entry price reference lines for open leveraged positions */}
                   {state.openPositions.map((pos) => (
                     <line
                       key={pos.id}
@@ -415,7 +656,6 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
               </p>
             </div>
 
-            {/* Sub-mode switch: SPOT vs FUTUROS LONG/SHORT */}
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 id="market-subtab-spot"
@@ -443,7 +683,6 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
               </button>
             </div>
 
-            {/* SPOT VIEW */}
             {marketView === 'spot' && (
               <div className="border-2 border-[#2c3e6b] bg-[#0a0f22] p-2.5">
                 <div className="grid grid-cols-2 gap-1.5">
@@ -543,11 +782,9 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
               </div>
             )}
 
-            {/* FUTURES VIEW (LEVERAGED LONG & SHORT) */}
             {marketView === 'futures' && (
               <div className="space-y-2.5">
                 <div className="border-2 border-[#3f2459] bg-[#100a1f] p-2.5 space-y-2">
-                  {/* Direction: LONG vs SHORT */}
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       id="futures-side-long"
@@ -575,7 +812,6 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
                     </button>
                   </div>
 
-                  {/* Leverage Selector: 2x, 5x, 10x, 20x */}
                   <div>
                     <div className="mb-1 flex items-center justify-between text-[8px] text-[#8da3cc]">
                       <span>APALANCAMIENTO</span>
@@ -608,7 +844,6 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
                     </div>
                   </div>
 
-                  {/* Margin % Selector */}
                   <div>
                     <div className="mb-1 flex items-center justify-between text-[8px] text-[#8da3cc]">
                       <span>MARGEN EN USD (SALDO {formatUsd(state.usd, 2)})</span>
@@ -660,10 +895,9 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
                   </button>
                 </div>
 
-                {/* Open Leveraged Positions List */}
                 <div className="space-y-1.5">
                   <div className="font-pixel-ui text-[9px] text-[#8da3cc]">
-                    POSICIONES ABIERTAS ({state.openPositions.length}/5)
+                    POSICIONES ABIERTAS ({state.openPositions.length}/5) · GANAR SUMA PUNTOS, PERDER RESTA
                   </div>
                   {state.openPositions.length === 0 ? (
                     <div className="border border-dashed border-[#2c3e6b] bg-[#080b18] p-2.5 text-center font-pixel-ui text-[9px] text-[#5f75a6]">
@@ -740,7 +974,6 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
         {/* TAB 3: SKINS (GEMS), REMOVE ADS $0.50, GEM MINI-PURCHASES & COSMETICS */}
         {activeTab === 'shop' && (
           <div className="space-y-2.5">
-            {/* Remove Ads $0.50 USD Highlight Banner */}
             {state.adsRemoved ? (
               <div className="flex items-center justify-between border-2 border-[#24f58c]/60 bg-[#092117] px-2.5 py-1.5">
                 <span className="font-pixel-ui text-[9px] text-[#a8ffd4]">
@@ -770,7 +1003,6 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
               </div>
             )}
 
-            {/* Sub-tabs inside TIENDA: SKINS · GEMAS · COSMÉTICOS */}
             <div className="grid grid-cols-3 gap-1">
               <button
                 id="shop-subtab-skins"
@@ -810,7 +1042,6 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
               </button>
             </div>
 
-            {/* SUB-TAB A: FAMOUS-THEME ROOM SKINS (BUY WITH GEMS) */}
             {shopSection === 'skins' && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between px-0.5">
@@ -899,7 +1130,6 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
               </div>
             )}
 
-            {/* SUB-TAB B: MINI PURCHASES OF GEMS + USD CAPITAL PACKS */}
             {shopSection === 'gems' && (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between px-0.5">
@@ -993,7 +1223,6 @@ export const BottomStore: React.FC<BottomStoreProps> = ({
               </div>
             )}
 
-            {/* SUB-TAB C: ROOM DECORATIVE COSMETICS */}
             {shopSection === 'cosmetics' && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between px-0.5">

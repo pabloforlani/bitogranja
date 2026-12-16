@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   COSMETICS_CATALOG,
   HARDWARE_CATALOG,
@@ -6,21 +6,12 @@ import {
   ROOM_SKINS_CATALOG,
 } from '../data/catalog';
 import type { GameMetrics, GameState } from '../models/game';
-import { formatBto, formatHashrate, formatUsd } from '../utils/format';
+import { formatHashrate, formatUsd } from '../utils/format';
 import { PixelSprite } from './PixelSprite';
-
-interface FloatingFeedback {
-  id: number;
-  x: number;
-  y: number;
-  label: string;
-  color: string;
-}
 
 interface MiningRoomStageProps {
   state: GameState;
   metrics: GameMetrics;
-  onTapRoom: () => { cooledC: number; bonusBto: number; dynamoMode: boolean };
 }
 
 const COSMETIC_SLOT_STYLES: Record<string, string> = {
@@ -32,76 +23,27 @@ const COSMETIC_SLOT_STYLES: Record<string, string> = {
   floor_right: 'bottom-3 right-2',
 };
 
-export const MiningRoomStage: React.FC<MiningRoomStageProps> = ({
-  state,
-  metrics,
-  onTapRoom,
-}) => {
-  const [popups, setPopups] = useState<FloatingFeedback[]>([]);
-  const [coolingFlash, setCoolingFlash] = useState(false);
-
-  const handleStageTap = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.min(rect.width - 36, Math.max(36, e.clientX - rect.left));
-    const y = Math.min(rect.height - 24, Math.max(24, e.clientY - rect.top));
-
-    const { cooledC, bonusBto, dynamoMode } = onTapRoom();
-    const id = Date.now() + Math.random();
-
-    const newPopups: FloatingFeedback[] = [];
-    if (dynamoMode) {
-      newPopups.push({
-        id,
-        x,
-        y,
-        label: `DÍNAMO +${formatBto(bonusBto, 2)} BTO`,
-        color: '#ffe45e',
-      });
-    } else {
-      if (cooledC > 0.3) {
-        newPopups.push({
-          id,
-          x,
-          y: y - 10,
-          label: `-${cooledC.toFixed(1)}°C`,
-          color: '#99f6ff',
-        });
-        setCoolingFlash(true);
-        window.setTimeout(() => setCoolingFlash(false), 160);
-      }
-      if (bonusBto > 0) {
-        newPopups.push({
-          id: id + 1,
-          x: x + (cooledC > 0.3 ? 18 : 0),
-          y: y + 8,
-          label: `+${formatBto(bonusBto, 2)} BTO`,
-          color: '#ffe45e',
-        });
-      }
-    }
-
-    setPopups((prev) => [...prev.slice(-8), ...newPopups]);
-    window.setTimeout(() => {
-      setPopups((prev) => prev.filter((p) => p.id !== id && p.id !== id + 1));
-    }, 850);
-  };
-
-  // Visible owned rigs arranged on the mining room floor
+export const MiningRoomStage: React.FC<MiningRoomStageProps> = ({ state, metrics }) => {
   const visibleRigs: Array<{
     key: string;
     name: string;
     spritePath: string;
-    count: number;
+    healthyCount: number;
+    brokenCount: number;
+    totalCount: number;
   }> = [];
 
   for (const hw of HARDWARE_CATALOG) {
-    const qty = state.ownedHardware[hw.id] ?? 0;
-    if (qty > 0) {
+    const owned = state.ownedHardware[hw.id] ?? 0;
+    if (owned > 0) {
+      const broken = Math.min(owned, state.brokenHardware[hw.id] ?? 0);
       visibleRigs.push({
         key: hw.id,
         name: hw.name,
         spritePath: hw.spritePath,
-        count: qty,
+        healthyCount: Math.max(0, owned - broken),
+        brokenCount: broken,
+        totalCount: owned,
       });
     }
   }
@@ -123,17 +65,8 @@ export const MiningRoomStage: React.FC<MiningRoomStageProps> = ({
   return (
     <div
       id="mining-room-stage"
-      onClick={handleStageTap}
-      role="button"
-      tabIndex={0}
-      aria-label="Sala de minado interactiva: tocá para enfriar rigs y generar hashes manuales"
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onTapRoom();
-        }
-      }}
-      className={`relative w-full flex-1 min-h-[180px] cursor-pointer overflow-hidden border-y-2 border-[#2c3e6b] bg-[#070812] select-none ${
+      aria-label="Vista de la granja de minado"
+      className={`relative w-full flex-1 min-h-[175px] overflow-hidden border-y-2 border-[#2c3e6b] bg-[#070812] select-none ${
         isOverheating ? 'animate-overheat' : ''
       }`}
     >
@@ -146,27 +79,22 @@ export const MiningRoomStage: React.FC<MiningRoomStageProps> = ({
         }`}
       />
 
-      {/* Vignette + CRT scanlines */}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#060812]/55 via-transparent to-[#060812]/72" />
       <div className="crt-scanlines absolute inset-0 opacity-30" />
 
-      {/* Cooling flash */}
-      {coolingFlash && (
-        <div className="pointer-events-none absolute inset-0 bg-[#12d6f5]/15 transition-opacity" />
-      )}
-
-      {/* Room Evolution / Active Skin Badge (Top-Left) */}
+      {/* Top-Left: Room / Active Skin + Site Capacity */}
       <div className="pointer-events-none absolute left-2.5 top-2 z-20 flex items-center gap-1.5 border border-[#2c3e6b] bg-[#070a18]/85 px-2 py-1">
         <span
           className="h-2 w-2 shrink-0"
           style={{ backgroundColor: isPowerCut ? '#ff3355' : activeAccent }}
         />
-        <span className="font-pixel-ui text-[9px] text-[#e6f7ff]">
-          {activeRoomLabel}
+        <span className="font-pixel-ui text-[9px] text-[#e6f7ff]">{activeRoomLabel}</span>
+        <span className="border-l border-[#2c3e6b] pl-1.5 font-pixel-ui text-[8px] text-[#99f6ff]">
+          {metrics.totalMachinesOwned}/{metrics.maxTotalMachineSlots}
         </span>
       </div>
 
-      {/* Live Profit Margin Pill (Top-Right) */}
+      {/* Top-Right: Live Output & Profit Margin */}
       <div className="pointer-events-none absolute right-2.5 top-2 z-20 flex items-center gap-1.5 border border-[#2c3e6b] bg-[#070a18]/85 px-2 py-1">
         <img src="./assets/icons/hash.png" alt="" className="pixelated h-3.5 w-3.5" />
         <span className="font-pixel-ui text-[9px] text-[#12d6f5]">
@@ -179,7 +107,6 @@ export const MiningRoomStage: React.FC<MiningRoomStageProps> = ({
                 ? 'bg-[#24f58c]/20 text-[#24f58c]'
                 : 'bg-[#ff3355]/25 text-[#ff99aa]'
             }`}
-            title="Rentabilidad estimada en USD/min descontando luz"
           >
             {metrics.netProfitUsdPerSec >= 0 ? '+' : ''}
             {formatUsd(metrics.netProfitUsdPerSec * 60, 1)}/m
@@ -191,19 +118,19 @@ export const MiningRoomStage: React.FC<MiningRoomStageProps> = ({
       {isPowerCut && (
         <div className="pointer-events-none absolute left-1/2 top-11 z-30 w-[92%] max-w-[360px] -translate-x-1/2 border-2 border-[#f5aa14] bg-[#261105]/95 px-3 py-2 text-center shadow-[0_0_20px_rgba(245,170,20,0.55)]">
           <div className="font-pixel-title text-[9px] text-[#ffe45e]">
-            ⚡ CORTE DE SUMINISTRO ELÉCTRICO ⚡
+            ⚡ CORTE DE LUZ POR BOLETA IMPAGA ⚡
           </div>
-          <div className="mt-1 font-pixel-ui text-[9px] text-[#ff99aa]">
-            VENDÉ BTO EN MERCADO Y PAGÁ LA LUZ EN USD PARA RECONECTAR
+          <div className="mt-1 font-pixel-ui text-[8px] text-[#ff99aa]">
+            DEUDA VENCIDA: {formatUsd(state.overdueBillUsd, 2)} · PAGÁ EN USD PARA RECONECTAR
           </div>
         </div>
       )}
 
-      {/* Overheat Alert Banner */}
+      {/* Overheat Alert Banner (No tap-to-cool!) */}
       {isOverheating && (
         <div className="pointer-events-none absolute left-1/2 top-11 z-30 w-[92%] max-w-[360px] -translate-x-1/2 animate-bounce border-2 border-[#ff3355] bg-[#360611]/95 px-2.5 py-1 text-center shadow-[0_0_16px_rgba(255,51,85,0.65)]">
           <span className="font-pixel-title text-[8px] leading-snug text-[#ff99aa]">
-            ¡ALERTA TÉRMICA! -{Math.round((1 - metrics.thermalEfficiency) * 100)}% HASH · TOCÁ PARA ENFRIAR
+            ¡SOBRECALENTAMIENTO! RIESGO DE ROTURA · INSTALÁ REFRIGERACIÓN O USÁ CRYO
           </span>
         </div>
       )}
@@ -228,66 +155,77 @@ export const MiningRoomStage: React.FC<MiningRoomStageProps> = ({
 
       {/* Animated Working Mining Rigs Grid */}
       <div className="pointer-events-none absolute inset-x-3 bottom-7 z-20 flex flex-wrap items-end justify-center gap-2">
-        {visibleRigs.map((rig) => (
-          <div
-            key={rig.key}
-            className={`relative flex flex-col items-center ${isOverheating ? 'animate-rig-shake' : ''}`}
-          >
-            {showLightSmoke && (
-              <div
-                className="pointer-events-none absolute -top-8 left-1/2 z-30 -translate-x-1/2"
-                style={{ opacity: isOverheating ? 0.98 : 0.45 }}
-              >
+        {visibleRigs.map((rig) => {
+          const allBroken = rig.healthyCount === 0;
+          const paused = isPowerCut || allBroken;
+          return (
+            <div
+              key={rig.key}
+              className={`relative flex flex-col items-center ${
+                isOverheating && !allBroken ? 'animate-rig-shake' : ''
+              }`}
+            >
+              {showLightSmoke && !allBroken && (
+                <div
+                  className="pointer-events-none absolute -top-8 left-1/2 z-30 -translate-x-1/2"
+                  style={{ opacity: isOverheating ? 0.98 : 0.45 }}
+                >
+                  <PixelSprite
+                    src="./assets/sprites/smoke_overheat.png"
+                    frameWidth={48}
+                    frameHeight={48}
+                    frames={6}
+                    fps={isOverheating ? 9 : 5}
+                    scale={1.3}
+                  />
+                </div>
+              )}
+
+              <div className={paused ? 'brightness-[0.42] grayscale-[0.55]' : ''}>
                 <PixelSprite
-                  src="./assets/sprites/smoke_overheat.png"
-                  frameWidth={48}
-                  frameHeight={48}
-                  frames={6}
-                  fps={isOverheating ? 9 : 5}
-                  scale={1.3}
+                  src={rig.spritePath}
+                  frameWidth={64}
+                  frameHeight={64}
+                  frames={4}
+                  fps={spriteFps}
+                  paused={paused}
+                  scale={visibleRigs.length >= 4 ? 1.0 : 1.15}
+                  alt={rig.name}
                 />
               </div>
-            )}
 
-            <div className={isPowerCut ? 'brightness-[0.45] grayscale-[0.4]' : ''}>
-              <PixelSprite
-                src={rig.spritePath}
-                frameWidth={64}
-                frameHeight={64}
-                frames={4}
-                fps={spriteFps}
-                paused={isPowerCut}
-                scale={visibleRigs.length >= 4 ? 1.0 : 1.15}
-                alt={rig.name}
-              />
+              <div className="-mt-1 flex items-center gap-1">
+                <span className="border border-[#2c3e6b] bg-[#070a18]/90 px-1.5 py-0.5 font-pixel-ui text-[8px] leading-none text-[#99f6ff]">
+                  x{rig.totalCount}
+                </span>
+                {rig.brokenCount > 0 && (
+                  <span className="border border-[#ff3355] bg-[#3b0815]/95 px-1 py-0.5 font-pixel-title text-[7px] leading-none text-[#ff99aa]">
+                    ⚠{rig.brokenCount}
+                  </span>
+                )}
+              </div>
             </div>
-
-            <span className="-mt-1 border border-[#2c3e6b] bg-[#070a18]/90 px-1.5 py-0.5 font-pixel-ui text-[8px] leading-none text-[#99f6ff]">
-              x{rig.count}
-            </span>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      {/* Bottom Interactive Hint */}
-      <div className="pointer-events-none absolute bottom-1.5 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap bg-[#060812]/80 px-2.5 py-0.5 font-pixel-ui text-[8px] text-[#8da3cc]">
-        {isPowerCut
-          ? 'TOCÁ PARA USAR DÍNAMO DE EMERGENCIA (+BTO)'
-          : state.temperature > 42
-            ? 'TOCÁ LA SALA PARA ENFRIAR LOS RIGS'
-            : 'TOCÁ LA SALA PARA CHISPA MANUAL DE HASH'}
+      {/* Bottom Status Strip (Repairs / Broken alert / Active sites) */}
+      <div className="pointer-events-none absolute bottom-1.5 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap bg-[#060812]/85 px-2.5 py-0.5 font-pixel-ui text-[8px] text-[#8da3cc]">
+        {metrics.totalBrokenMachines > 0 ? (
+          <span className="text-[#ff6677]">
+            ⚠ {metrics.totalBrokenMachines} EQUIPO(S) DAÑADO(S) · REPARÁ EN HARDWARE
+          </span>
+        ) : state.activeRepairs.length > 0 ? (
+          <span className="text-[#ffe45e]">
+            🔧 {state.activeRepairs.length} REPARACIÓN(ES) EN CURSO
+          </span>
+        ) : (
+          <span>
+            SEDES ACTIVAS: {metrics.activeSitesCount} · {metrics.totalMachinesOwned}/
+            {metrics.maxTotalMachineSlots} MÁQUINAS
+          </span>
+        )}
       </div>
-
-      {/* Floating Tap Feedback */}
-      {popups.map((p) => (
-        <span
-          key={p.id}
-          className="animate-float-up pointer-events-none absolute z-40 font-pixel-title text-[9px] drop-shadow-[0_2px_0_#060812]"
-          style={{ left: `${p.x}px`, top: `${p.y}px`, color: p.color }}
-        >
-          {p.label}
-        </span>
-      ))}
     </div>
   );
 };

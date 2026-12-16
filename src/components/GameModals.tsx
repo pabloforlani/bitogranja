@@ -44,6 +44,11 @@ export const OfflineModal: React.FC<OfflineModalProps> = ({ summary, onClaim }) 
               ¡Tenés {summary.completedStakesCount} pool(s) de Staking listos para cobrar!
             </div>
           )}
+          {summary.completedRepairsCount > 0 && (
+            <div className="font-pixel-ui text-[10px] text-[#24f58c]">
+              ¡{summary.completedRepairsCount} equipo(s) terminaron de repararse!
+            </div>
+          )}
         </div>
 
         <button
@@ -100,21 +105,26 @@ export const SystemInfoModal: React.FC<SystemInfoModalProps> = ({
           <div className="border border-[#243052] bg-[#080c1a] p-2.5 space-y-1">
             <div className="flex justify-between">
               <span className="text-[#8da3cc]">Operador:</span>
-              <span className="text-[#e6f7ff]">{user?.displayName ?? 'Invitado'}</span>
+              <span className="text-[#e6f7ff]">{state.playerName || user?.displayName}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#8da3cc]">Nivel / Sala:</span>
-              <span className="text-[#24f58c]">
-                Nv.{state.level} ({metrics.roomTier.name})
+              <span className="text-[#8da3cc]">Puntos Ranking:</span>
+              <span className="text-[#ffe45e]">
+                {metrics.leaderboardPoints.toLocaleString('es-AR')} PTS
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#8da3cc]">Total BTO Minados:</span>
-              <span className="text-[#ffe45e]">{formatBto(state.totalBitocoinsEarned, 1)} BTO</span>
+              <span className="text-[#8da3cc]">Trading Score:</span>
+              <span className={state.tradingScore >= 0 ? 'text-[#24f58c]' : 'text-[#ff3355]'}>
+                {state.tradingScore >= 0 ? '+' : ''}
+                {Math.round(state.tradingScore)} pts
+              </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#8da3cc]">Total USD Generados:</span>
-              <span className="text-[#24f58c]">{formatUsd(state.totalUsdEarned, 2)}</span>
+              <span className="text-[#8da3cc]">Sedes / Capacidad:</span>
+              <span className="text-[#99f6ff]">
+                {metrics.activeSitesCount} ({metrics.totalMachinesOwned}/{metrics.maxTotalMachineSlots})
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#8da3cc]">Consumo Eléctrico:</span>
@@ -136,8 +146,8 @@ export const SystemInfoModal: React.FC<SystemInfoModalProps> = ({
             <div className="font-bold text-[#99f6ff]">ARQUITECTURA CLOUD / ANDROID READY</div>
             <div className="text-[#8da3cc]">• Auth: {services.auth.providerName}</div>
             <div className="text-[#8da3cc]">• Persistencia: {services.persistence.backendName}</div>
+            <div className="text-[#8da3cc]">• Ranking: {services.leaderboard.providerName}</div>
             <div className="text-[#8da3cc]">• Compras IAP: {services.billing.providerName}</div>
-            <div className="text-[#8da3cc]">• Anuncios AdMob: {services.ads.providerName}</div>
           </div>
 
           <div className="flex gap-2 pt-1">

@@ -6,9 +6,11 @@ import {
 import type {
   IAuthService,
   IBillingService,
+  ILeaderboardService,
   IPersistenceService,
   IRewardedAdService,
 } from './contracts';
+import { LocalLeaderboardService } from './leaderboardService';
 import { LocalStoragePersistenceService } from './persistenceService';
 
 export interface ServiceRegistry {
@@ -16,16 +18,13 @@ export interface ServiceRegistry {
   persistence: IPersistenceService;
   billing: IBillingService;
   ads: IRewardedAdService;
+  leaderboard: ILeaderboardService;
 }
 
-/**
- * Central decoupled service registry.
- * To enable Firebase Auth, Firestore, and live Google Play Billing in Android builds,
- * swap the adapter instances below without modifying UI or simulation code.
- */
 export const services: ServiceRegistry = {
   auth: new LocalGuestAuthService(),
   persistence: new LocalStoragePersistenceService(),
   billing: new SimulatedGooglePlayBillingService(),
   ads: new SimulatedRewardedAdService(),
+  leaderboard: new LocalLeaderboardService(),
 };

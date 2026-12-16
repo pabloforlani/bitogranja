@@ -3,6 +3,7 @@ import { retroAudio } from './audio/retroAudio';
 import { AdBannerBar, InterstitialAdModal } from './components/AdsOverlay';
 import { BottomStore, type StoreTabId } from './components/BottomStore';
 import { OfflineModal, SystemInfoModal } from './components/GameModals';
+import { LeaderboardModal } from './components/LeaderboardModal';
 import { LoadingScreen } from './components/LoadingScreen';
 import { MiningRoomStage } from './components/MiningRoomStage';
 import { StakingModal } from './components/StakingModal';
@@ -19,6 +20,7 @@ export const App: React.FC = () => {
   const [activeStoreTab, setActiveStoreTab] = useState<StoreTabId>('hardware');
   const [muted, setMuted] = useState<boolean>(() => retroAudio.isMuted());
   const [stakingOpen, setStakingOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [systemInfoOpen, setSystemInfoOpen] = useState(false);
 
   const game = useBitogranjaGame(screen === 'playing');
@@ -47,7 +49,6 @@ export const App: React.FC = () => {
 
   return (
     <div className="flex h-dvh w-full items-center justify-center bg-[#03040a]">
-      {/* Vertical Mobile Game Frame */}
       <div className="relative flex h-dvh w-full max-w-[440px] flex-col overflow-hidden bg-[#070812] shadow-[0_0_60px_rgba(18,214,245,0.12)] sm:border-x-2 sm:border-[#1e2c52]">
         {screen === 'loading' && <LoadingScreen onComplete={handleLoadingComplete} />}
 
@@ -73,6 +74,10 @@ export const App: React.FC = () => {
                 retroAudio.playClick();
                 setStakingOpen(true);
               }}
+              onOpenLeaderboard={() => {
+                retroAudio.playClick();
+                setLeaderboardOpen(true);
+              }}
               onOpenSystemInfo={() => {
                 retroAudio.playClick();
                 setSystemInfoOpen(true);
@@ -83,19 +88,12 @@ export const App: React.FC = () => {
               }}
             />
 
-            <MiningRoomStage
-              state={game.state}
-              metrics={game.metrics}
-              onTapRoom={game.tapRoom}
-            />
+            <MiningRoomStage state={game.state} metrics={game.metrics} />
 
             <ThermalBar
               state={game.state}
               metrics={game.metrics}
               adCoolingProgress={game.adCoolingProgress}
-              onManualCoolClick={() => {
-                game.tapRoom();
-              }}
               onCryoAdCool={() => {
                 void game.triggerCryoCooldown(true);
               }}
@@ -112,10 +110,15 @@ export const App: React.FC = () => {
                 setActiveStoreTab(tab);
               }}
               state={game.state}
+              metrics={game.metrics}
               purchasingSku={game.purchasingSku}
               onBuyHardware={game.buyHardware}
+              onSellHardware={game.sellHardwareUnit}
+              onRepairHardware={game.startRepairHardware}
               onUpgradeHardware={game.upgradeHardwareFirmware}
               onBuyCooling={game.buyCooling}
+              onBuySite={game.buyFarmSite}
+              onRentSite={game.rentFarmSite}
               onSellBto={game.sellBtoForUsd}
               onBuyBto={game.buyBtoWithUsd}
               onOpenPosition={game.openLeveragedPosition}
@@ -125,14 +128,12 @@ export const App: React.FC = () => {
               onBuyOrToggleCosmetic={game.buyOrToggleCosmetic}
             />
 
-            {/* Simulated AdMob Banner (removed permanently once $0.50 Remove Ads is purchased) */}
             <AdBannerBar
               adsRemoved={game.state.adsRemoved}
               purchasingSku={game.purchasingSku}
               onRemoveAds={handleBuyRemoveAds}
             />
 
-            {/* Toast Notification Banner */}
             {game.toast && (
               <div
                 role="status"
@@ -149,6 +150,17 @@ export const App: React.FC = () => {
                 {game.toast.message}
               </div>
             )}
+
+            <LeaderboardModal
+              open={leaderboardOpen}
+              state={game.state}
+              metrics={game.metrics}
+              onClose={() => {
+                retroAudio.playClick();
+                setLeaderboardOpen(false);
+              }}
+              onUpdatePlayerName={game.updatePlayerName}
+            />
 
             <StakingModal
               open={stakingOpen}

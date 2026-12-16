@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS_DIR = os.path.join(ROOT, "public", "assets")
 ARTIFACTS_DIR = "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/f2fc1c60-2dee-41fe-a7c8-d380dae62293"
 
-for sub in ["backgrounds", "sprites", "icons", "cosmetics", "ui"]:
+for sub in ["backgrounds", "skins", "sprites", "icons", "cosmetics", "ui"]:
     os.makedirs(os.path.join(ASSETS_DIR, sub), exist_ok=True)
 
 
@@ -58,7 +58,7 @@ P = {
     "COP0": hex_rgba("#542412"),
     "COP1": hex_rgba("#9c4924"),
     "COP2": hex_rgba("#d97c43"),
-    # Neon Magenta / Pink (for turbo ASIC accents & LEDs)
+    # Neon Magenta / Pink (for accents & LEDs)
     "MG0": hex_rgba("#450838"),
     "MG1": hex_rgba("#a3147f"),
     "MG2": hex_rgba("#ff33c4"),
@@ -92,6 +92,28 @@ def process_backgrounds():
         # Crisp 16-bit vertical resolution (360x640), keeping pixel sharpness
         img = img.resize((360, 640), Image.Resampling.LANCZOS)
         # Quantize to rich 128-color 16-bit palette for authentic retro crispness & tiny mobile file size
+        img_q = img.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+        save_png(img_q, target)
+
+
+def process_skins():
+    print("1b. Optimizing famous-theme room skins...")
+    mapping = [
+        ("skin_cyber_tokyo", "skins/skin_cyber_tokyo.png"),
+        ("skin_matrix_code", "skins/skin_matrix_code.png"),
+        ("skin_moon_base", "skins/skin_moon_base.png"),
+        ("skin_retro_arcade", "skins/skin_retro_arcade.png"),
+        ("skin_dragon_dojo", "skins/skin_dragon_dojo.png"),
+        ("skin_emerald_craft", "skins/skin_emerald_craft.png"),
+    ]
+    files = os.listdir(ARTIFACTS_DIR)
+    for prefix, target in mapping:
+        matches = sorted([f for f in files if f.startswith(prefix) and f.endswith((".jpg", ".png"))])
+        if not matches:
+            raise FileNotFoundError(f"Missing generated skin for {prefix}")
+        src = os.path.join(ARTIFACTS_DIR, matches[-1])
+        img = Image.open(src).convert("RGB")
+        img = img.resize((360, 640), Image.Resampling.LANCZOS)
         img_q = img.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
         save_png(img_q, target)
 
@@ -874,6 +896,7 @@ def generate_contact_sheet():
 
 if __name__ == "__main__":
     process_backgrounds()
+    process_skins()
     process_logo()
     generate_rig_pc_gamer()
     generate_rig_gpu_starter()

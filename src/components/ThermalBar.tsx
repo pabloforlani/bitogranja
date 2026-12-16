@@ -114,9 +114,17 @@ export const ThermalBar: React.FC<ThermalBarProps> = ({
             type="button"
             disabled={adCoolingProgress !== null}
             onClick={onCryoAdCool}
-            className="pixel-btn bg-[#7d2464] px-2 py-1 font-pixel-ui text-[9px] text-[#ffabf0] hover:bg-[#9e2e7e] shrink-0"
+            className={`pixel-btn px-2 py-1 font-pixel-ui text-[9px] shrink-0 ${
+              state.adsRemoved
+                ? 'bg-[#0e5746] text-[#a8ffd4] hover:bg-[#14755e]'
+                : 'bg-[#7d2464] text-[#ffabf0] hover:bg-[#9e2e7e]'
+            }`}
           >
-            {adCoolingProgress !== null ? `${adCoolingProgress}s` : 'AD 100%'}
+            {adCoolingProgress !== null
+              ? `${adCoolingProgress}s`
+              : state.adsRemoved
+                ? 'CRYO VIP'
+                : 'AD 100%'}
           </button>
         )}
       </div>

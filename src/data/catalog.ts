@@ -3,21 +3,12 @@ import type {
   CosmeticDef,
   HardwareItemDef,
   IapPackageDef,
+  RoomSkinDef,
   RoomTierDef,
   StakingPoolDef,
 } from '../models/game';
 
-/**
- * Calibrated emission curve for longer, strategic progression:
- * 1,000 MH/s (1 GH/s) yields 0.55 BTO/sec at 100% thermal efficiency.
- * Starter PC Gamer (28 MH/s) yields ~0.0154 BTO/sec (~0.92 BTO/min).
- */
 export const BTO_PER_MH_PER_SEC = 0.00055;
-
-/**
- * Electricity tariff: $0.0115 USD per kW per second ($0.69 per kW per minute).
- * Creates real operating margins: highly profitable in bull markets, tight during bear/crash cycles.
- */
 export const ELECTRICITY_USD_PER_KW_PER_SEC = 0.0115;
 
 export const AMBIENT_TEMP_C = 28;
@@ -60,6 +51,67 @@ export const ROOM_TIERS: RoomTierDef[] = [
     maxUnpaidBillUsd: 7500,
     backgroundPath: './assets/backgrounds/bg_tier4_datacenter.png',
     accentColor: '#99f6ff',
+  },
+];
+
+/**
+ * 6 Famous-Theme 16-bit Pixel Art Room Skins (purchasable exclusively with Neon Gems).
+ * Purely visual — zero pay-to-win stats.
+ */
+export const ROOM_SKINS_CATALOG: RoomSkinDef[] = [
+  {
+    id: 'skin_cyber_tokyo',
+    name: 'Cyber Tokio 2099',
+    themeTag: 'CYBERPUNK',
+    description: 'Penthouse futurista bajo lluvia neón fucsia y cian con vista a rascacielos holográficos.',
+    backgroundPath: './assets/skins/skin_cyber_tokyo.png',
+    accentColor: '#ff33c4',
+    costGems: 120,
+  },
+  {
+    id: 'skin_matrix_code',
+    name: 'Bóveda Código Matrix',
+    themeTag: 'MATRIX',
+    description: 'Sala oscura de servidores rodeada por cascadas digitales de código verde fosforescente.',
+    backgroundPath: './assets/skins/skin_matrix_code.png',
+    accentColor: '#24f58c',
+    costGems: 150,
+  },
+  {
+    id: 'skin_moon_base',
+    name: 'Base Lunar "To The Moon"',
+    themeTag: 'ESPACIAL',
+    description: 'Estación minera en la Luna con ventanal panorámico hacia los cráteres y la Tierra.',
+    backgroundPath: './assets/skins/skin_moon_base.png',
+    accentColor: '#99f6ff',
+    costGems: 220,
+  },
+  {
+    id: 'skin_retro_arcade',
+    name: 'Salón Arcade 80s',
+    themeTag: 'SYNTHWAVE',
+    description: 'Galería retro ochentosa con cabinas arcade clásicas, tubos neón y suelo cuadriculado.',
+    backgroundPath: './assets/skins/skin_retro_arcade.png',
+    accentColor: '#ff33c4',
+    costGems: 260,
+  },
+  {
+    id: 'skin_dragon_dojo',
+    name: 'Dojo Cyber-Samurái',
+    themeTag: 'ANIME DOJO',
+    description: 'Santuario futurista en las montañas con linternas doradas, katanas neón y tatami.',
+    backgroundPath: './assets/skins/skin_dragon_dojo.png',
+    accentColor: '#ffe45e',
+    costGems: 320,
+  },
+  {
+    id: 'skin_emerald_craft',
+    name: 'Mina Voxel Diamante',
+    themeTag: 'VOXEL CRAFT',
+    description: 'Cueva subterránea de bloques con vetas de diamante, esmeraldas y cascada de lava.',
+    backgroundPath: './assets/skins/skin_emerald_craft.png',
+    accentColor: '#12d6f5',
+    costGems: 380,
   },
 ];
 
@@ -112,7 +164,7 @@ export const HARDWARE_CATALOG: HardwareItemDef[] = [
     description: 'Servidor blade dedicado de alta densidad. Salta a escala GH/s.',
     spriteKey: 'rig_asic_rack',
     spritePath: './assets/sprites/rig_asic_rack.png',
-    baseHashrateMhs: 4800, // 4.8 GH/s
+    baseHashrateMhs: 4800,
     baseHeatPerSec: 5.8,
     powerWatts: 3800,
     baseCostUsd: 11500,
@@ -126,7 +178,7 @@ export const HARDWARE_CATALOG: HardwareItemDef[] = [
     description: 'Gabinete industrial cuádruple de alto voltaje para granjas masivas.',
     spriteKey: 'rig_asic_cluster',
     spritePath: './assets/sprites/rig_asic_cluster.png',
-    baseHashrateMhs: 36000, // 36 GH/s
+    baseHashrateMhs: 36000,
     baseHeatPerSec: 11.5,
     powerWatts: 9600,
     baseCostUsd: 78000,
@@ -140,7 +192,7 @@ export const HARDWARE_CATALOG: HardwareItemDef[] = [
     description: 'Procesador cuántico sumergido en fluido criogénico. Escala a TH/s.',
     spriteKey: 'rig_quantum_cryo',
     spritePath: './assets/sprites/rig_quantum_cryo.png',
-    baseHashrateMhs: 320000, // 320 GH/s -> 4 units > 1.28 TH/s
+    baseHashrateMhs: 320000,
     baseHeatPerSec: 21.0,
     powerWatts: 24000,
     baseCostUsd: 520000,
@@ -248,9 +300,74 @@ export const STAKING_POOLS: StakingPoolDef[] = [
   },
 ];
 
+export const REMOVE_ADS_PACKAGE: IapPackageDef = {
+  sku: 'bitogranja_remove_ads_050',
+  kind: 'remove_ads',
+  name: 'Eliminar Publicidad',
+  description: 'Quita todos los banners y anuncios intersticiales para siempre + Cryo sin espera.',
+  priceUsd: 0.5,
+  priceLabel: '$0.50 USD',
+  rewardUsd: 0,
+  rewardGems: 25,
+  rewardCryoCharges: 0,
+  removesAds: true,
+  badge: 'OFERTA $0.50',
+};
+
+export const GEM_MINI_PACKAGES: IapPackageDef[] = [
+  {
+    sku: 'bitogranja_gems_050',
+    kind: 'gems',
+    name: 'Puñado de Gemas',
+    description: 'Mini compra directa de Gemas Neón para skins y cosméticos.',
+    priceUsd: 0.5,
+    priceLabel: '$0.50 USD',
+    rewardUsd: 0,
+    rewardGems: 80,
+    rewardCryoCharges: 0,
+    badge: 'MINI',
+  },
+  {
+    sku: 'bitogranja_gems_099',
+    kind: 'gems',
+    name: 'Bolsa de Gemas',
+    description: 'Desbloqueá tu primera skin temática al instante.',
+    priceUsd: 0.99,
+    priceLabel: '$0.99 USD',
+    rewardUsd: 0,
+    rewardGems: 200,
+    rewardCryoCharges: 0,
+    badge: 'POPULAR',
+  },
+  {
+    sku: 'bitogranja_gems_249',
+    kind: 'gems',
+    name: 'Cofre de Gemas',
+    description: 'Ideal para coleccionar múltiples skins famosas de sala.',
+    priceUsd: 2.49,
+    priceLabel: '$2.49 USD',
+    rewardUsd: 0,
+    rewardGems: 550,
+    rewardCryoCharges: 0,
+  },
+  {
+    sku: 'bitogranja_gems_499',
+    kind: 'gems',
+    name: 'Tesoro Neón',
+    description: 'Reserva gigante de Gemas Neón con el mejor valor por gema.',
+    priceUsd: 4.99,
+    priceLabel: '$4.99 USD',
+    rewardUsd: 0,
+    rewardGems: 1400,
+    rewardCryoCharges: 0,
+    badge: 'MEJOR VALOR',
+  },
+];
+
 export const IAP_PACKAGES: IapPackageDef[] = [
   {
     sku: 'bitogranja_starter_099',
+    kind: 'capital',
     name: 'Bolsa Inicial USD',
     description: 'Capital rápido en dólares + 2 cargas de enfriamiento criogénico.',
     priceUsd: 0.99,
@@ -262,6 +379,7 @@ export const IAP_PACKAGES: IapPackageDef[] = [
   },
   {
     sku: 'bitogranja_pro_499',
+    kind: 'capital',
     name: 'Pack Minero Pro',
     description: 'Capital sólido en USD para ampliar racks, luz y cosméticos.',
     priceUsd: 4.99,
@@ -273,6 +391,7 @@ export const IAP_PACKAGES: IapPackageDef[] = [
   },
   {
     sku: 'bitogranja_farm_999',
+    kind: 'capital',
     name: 'Cofre Granja Industrial',
     description: 'Inyección de capital industrial + gemas cosméticas y cargas Cryo.',
     priceUsd: 9.99,
@@ -283,6 +402,7 @@ export const IAP_PACKAGES: IapPackageDef[] = [
   },
   {
     sku: 'bitogranja_vault_1999',
+    kind: 'capital',
     name: 'Bóveda Satoshi 16-Bit',
     description: 'El paquete definitivo de Bitogranja para coleccionistas.',
     priceUsd: 19.99,
@@ -292,6 +412,12 @@ export const IAP_PACKAGES: IapPackageDef[] = [
     rewardCryoCharges: 30,
     badge: 'MEJOR VALOR',
   },
+];
+
+export const ALL_IAP_PRODUCTS: IapPackageDef[] = [
+  REMOVE_ADS_PACKAGE,
+  ...GEM_MINI_PACKAGES,
+  ...IAP_PACKAGES,
 ];
 
 export const COSMETICS_CATALOG: CosmeticDef[] = [

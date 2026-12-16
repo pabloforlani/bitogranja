@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { retroAudio } from '../audio/retroAudio';
 import {
+  ALL_IAP_PRODUCTS,
   AMBIENT_TEMP_C,
   COOLING_CATALOG,
   COSMETICS_CATALOG,
   HARDWARE_CATALOG,
-  IAP_PACKAGES,
   OVERHEAT_THRESHOLD_C,
+  ROOM_SKINS_CATALOG,
   STAKING_POOLS,
 } from '../data/catalog';
 import {
+  computeLiquidationPrice,
+  computePositionPnl,
   MARKET_TICK_MS,
   REGIME_PROFILES,
   stepMarketTick,
@@ -27,7 +30,10 @@ import type {
   ActiveStake,
   AuthUser,
   GameState,
+  LeverageOption,
+  LeveragedPosition,
   OfflineEarningsSummary,
+  PositionSide,
 } from '../models/game';
 import { services } from '../services';
 import { formatBto, formatUsd } from '../utils/format';
@@ -38,6 +44,8 @@ export interface ToastNotice {
   tone: 'info' | 'success' | 'warning' | 'error';
 }
 
+const INTERSTITIAL_INTERVAL_MS = 160_000; // Every ~2m40s when ads are active
+
 export function useBitogranjaGame(simulationActive: boolean) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [state, setState] = useState<GameState>(() => createInitialGameState());
@@ -46,6 +54,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
   const [toast, setToast] = useState<ToastNotice | null>(null);
   const [adCoolingProgress, setAdCoolingProgress] = useState<number | null>(null);
   const [purchasingSku, setPurchasingSku] = useState<string | null>(null);
+  const [interstitialOpen, setInterstitialOpen] = useState(false);
 
   const stateRef = useRef<GameState>(state);
   stateRef.current = state;
@@ -98,13 +107,14 @@ export function useBitogranjaGame(simulationActive: boolean) {
     return () => window.clearInterval(tickId);
   }, [hydrated, simulationActive]);
 
-  // Live BTO/USD Market simulation loop (random bull/bear/crash/moon cycles)
+  // Live BTO/USD Market simulation loop + automatic liquidation checks on leveraged positions
   useEffect(() => {
     if (!hydrated || !simulationActive) return;
 
     const marketId = window.setInterval(() => {
       let changedTo: string | null = null;
       let changedTone: ToastNotice['tone'] = 'info';
+      let liquidatedMsg: string | null = null;
 
       setState((prev) => {
         const { nextMarket, regimeChanged } = stepMarketTick(prev.market, Date.now());
@@ -118,19 +128,57 @@ export function useBitogranjaGame(simulationActive: boolean) {
                 ? 'warning'
                 : 'info';
         }
+
+        // Evaluate automatic liquidations for open leveraged positions
+        const surviving: LeveragedPosition[] = [];
+        const liquidated: LeveragedPosition[] = [];
+        for (const pos of prev.openPositions) {
+          const snap = computePositionPnl(pos, nextMarket.priceUsd);
+          if (snap.isLiquidated) {
+            liquidated.push(pos);
+          } else {
+            surviving.push(pos);
+          }
+        }
+
+        if (liquidated.length > 0) {
+          const first = liquidated[0];
+          liquidatedMsg =
+            liquidated.length === 1
+              ? `¡LIQUIDADO! ${first.side} ${first.leverage}x (-${formatUsd(first.marginUsd)}) a ${formatUsd(nextMarket.priceUsd)}`
+              : `¡LIQUIDADO! ${liquidated.length} posiciones liquidadas a ${formatUsd(nextMarket.priceUsd)}`;
+        }
+
         return {
           ...prev,
           market: nextMarket,
+          openPositions: surviving,
         };
       });
 
-      if (changedTo) {
+      if (liquidatedMsg) {
+        retroAudio.playOverheatAlert();
+        notify(liquidatedMsg, 'error');
+      } else if (changedTo) {
         notify(changedTo, changedTone);
       }
     }, MARKET_TICK_MS);
 
     return () => window.clearInterval(marketId);
   }, [hydrated, simulationActive, notify]);
+
+  // Periodic simulated Interstitial Ad timer (disabled permanently once adsRemoved === true)
+  useEffect(() => {
+    if (!hydrated || !simulationActive || state.adsRemoved) return;
+
+    const adTimer = window.setInterval(() => {
+      if (!stateRef.current.adsRemoved) {
+        setInterstitialOpen(true);
+      }
+    }, INTERSTITIAL_INTERVAL_MS);
+
+    return () => window.clearInterval(adTimer);
+  }, [hydrated, simulationActive, state.adsRemoved]);
 
   // Automatic localStorage save every 4 seconds & on visibilitychange/unload
   useEffect(() => {
@@ -191,7 +239,6 @@ export function useBitogranjaGame(simulationActive: boolean) {
     const curr = stateRef.current;
     const currMetrics = computeGameMetrics(curr);
 
-    // Emergency hand-crank dynamo when power is cut so the player can never soft-lock
     if (curr.isPowerCut) {
       const emergencyBto = 0.35;
       retroAudio.playClick();
@@ -233,7 +280,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
       if (!useRewardedAd) {
         if (curr.cryoCharges <= 0) {
           retroAudio.playError();
-          notify('Sin cargas Cryo. Usá el enfriamiento por anuncio o la tienda.', 'error');
+          notify('Sin cargas Cryo. Usá el enfriamiento rápido o la tienda.', 'error');
           return;
         }
         retroAudio.playCool(true);
@@ -243,6 +290,17 @@ export function useBitogranjaGame(simulationActive: boolean) {
           temperature: AMBIENT_TEMP_C,
         }));
         notify('¡Enfriamiento Criogénico aplicado! Rigs a 28°C.', 'success');
+        return;
+      }
+
+      // Ad-free users get instant Cryo without waiting for a simulated ad!
+      if (curr.adsRemoved) {
+        retroAudio.playCool(true);
+        setState((prev) => ({
+          ...prev,
+          temperature: AMBIENT_TEMP_C,
+        }));
+        notify('¡Enfriamiento VIP Sin Ads! Temperatura restaurada a 28°C.', 'success');
         return;
       }
 
@@ -354,6 +412,81 @@ export function useBitogranjaGame(simulationActive: boolean) {
       notify(
         `Compraste ${formatBto(btoReceived, 2)} BTO a ${formatUsd(curr.market.priceUsd)} (-${formatUsd(spend)} USD)`,
         'info'
+      );
+    },
+    [notify]
+  );
+
+  const openLeveragedPosition = useCallback(
+    (side: PositionSide, leverage: LeverageOption, marginUsd: number) => {
+      const curr = stateRef.current;
+      if (curr.openPositions.length >= 5) {
+        retroAudio.playError();
+        notify('Máximo 5 operaciones abiertas en simultáneo. Cerrá una primero.', 'warning');
+        return;
+      }
+      const margin = Number(Math.min(curr.usd, Math.max(0, marginUsd)).toFixed(2));
+      if (margin < 2) {
+        retroAudio.playError();
+        notify('Margen mínimo para operar Futuros: $2.00 USD.', 'error');
+        return;
+      }
+
+      const entryPrice = curr.market.priceUsd;
+      const liquidationPrice = computeLiquidationPrice(side, entryPrice, leverage);
+      const pos: LeveragedPosition = {
+        id: `pos_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        side,
+        leverage,
+        marginUsd: margin,
+        entryPrice,
+        liquidationPrice,
+        openedAt: Date.now(),
+      };
+
+      retroAudio.playStakingLock();
+      setState((prev) => ({
+        ...prev,
+        usd: Math.max(0, prev.usd - margin),
+        openPositions: [pos, ...prev.openPositions],
+      }));
+      notify(
+        `Abriste ${side} ${leverage}x (${formatUsd(margin)}) · Entrada ${formatUsd(entryPrice)} · LIQ ${formatUsd(liquidationPrice)}`,
+        side === 'LONG' ? 'success' : 'warning'
+      );
+    },
+    [notify]
+  );
+
+  const closeLeveragedPosition = useCallback(
+    (positionId: string) => {
+      const curr = stateRef.current;
+      const target = curr.openPositions.find((p) => p.id === positionId);
+      if (!target) return;
+
+      const snap = computePositionPnl(target, curr.market.priceUsd);
+      if (snap.pnlUsd >= 0) {
+        retroAudio.playCoinPlin();
+      } else {
+        retroAudio.playClick();
+      }
+
+      setState((prev) => {
+        const nextXp = prev.xp + (snap.pnlUsd > 0 ? Math.min(80, Math.round(snap.pnlUsd * 0.4)) : 4);
+        return {
+          ...prev,
+          usd: prev.usd + snap.equityUsd,
+          totalUsdEarned:
+            snap.pnlUsd > 0 ? prev.totalUsdEarned + snap.pnlUsd : prev.totalUsdEarned,
+          openPositions: prev.openPositions.filter((p) => p.id !== positionId),
+          xp: nextXp,
+          level: computeLevelFromXp(nextXp),
+        };
+      });
+
+      notify(
+        `Cerraste ${target.side} ${target.leverage}x: ${snap.pnlUsd >= 0 ? '+' : ''}${formatUsd(snap.pnlUsd)} (${snap.roePct >= 0 ? '+' : ''}${snap.roePct.toFixed(1)}%)`,
+        snap.pnlUsd >= 0 ? 'success' : 'warning'
       );
     },
     [notify]
@@ -550,8 +683,13 @@ export function useBitogranjaGame(simulationActive: boolean) {
   const purchaseIapPackage = useCallback(
     async (sku: string) => {
       if (purchasingSku) return;
-      const pkg = IAP_PACKAGES.find((p) => p.sku === sku);
+      const pkg = ALL_IAP_PRODUCTS.find((p) => p.sku === sku);
       if (!pkg) return;
+
+      if (pkg.removesAds && stateRef.current.adsRemoved) {
+        notify('Ya tenés la publicidad eliminada en esta cuenta.', 'info');
+        return;
+      }
 
       setPurchasingSku(sku);
       retroAudio.playClick();
@@ -565,16 +703,70 @@ export function useBitogranjaGame(simulationActive: boolean) {
       }
 
       retroAudio.playCoinPlin();
+      if (pkg.removesAds) {
+        setInterstitialOpen(false);
+      }
+
       setState((prev) => ({
         ...prev,
         usd: prev.usd + pkg.rewardUsd,
         totalUsdEarned: prev.totalUsdEarned + pkg.rewardUsd,
         neonGems: prev.neonGems + pkg.rewardGems,
         cryoCharges: prev.cryoCharges + pkg.rewardCryoCharges,
+        adsRemoved: prev.adsRemoved || Boolean(pkg.removesAds),
       }));
-      notify(`Compra simulada OK (${pkg.name}) · +${formatUsd(pkg.rewardUsd)}`, 'success');
+
+      if (pkg.removesAds) {
+        notify('¡Publicidad eliminada para siempre! (+25 Gemas de regalo)', 'success');
+      } else if (pkg.kind === 'gems') {
+        notify(`¡Compra exitosa! +${pkg.rewardGems} Gemas Neón acreditadas.`, 'success');
+      } else {
+        notify(`Compra simulada OK (${pkg.name}) · +${formatUsd(pkg.rewardUsd)}`, 'success');
+      }
     },
     [purchasingSku, notify]
+  );
+
+  const buyOrEquipSkin = useCallback(
+    (skinId: string | null) => {
+      if (skinId === null) {
+        retroAudio.playClick();
+        setState((prev) => ({ ...prev, equippedSkinId: null }));
+        notify('Volviste a los fondos evolutivos automáticos por nivel.', 'info');
+        return;
+      }
+
+      const skin = ROOM_SKINS_CATALOG.find((s) => s.id === skinId);
+      if (!skin) return;
+      const curr = stateRef.current;
+
+      if (curr.ownedSkins.includes(skinId)) {
+        retroAudio.playClick();
+        const nextEquipped = curr.equippedSkinId === skinId ? null : skinId;
+        setState((prev) => ({ ...prev, equippedSkinId: nextEquipped }));
+        notify(
+          nextEquipped ? `Skin activada: ${skin.name}` : 'Volviste al fondo evolutivo por nivel.',
+          'info'
+        );
+        return;
+      }
+
+      if (curr.neonGems < skin.costGems) {
+        retroAudio.playError();
+        notify(`Necesitás ${skin.costGems} Gemas Neón. Podés conseguirlas en Gemas & IAP.`, 'error');
+        return;
+      }
+
+      retroAudio.playCoinPlin();
+      setState((prev) => ({
+        ...prev,
+        neonGems: prev.neonGems - skin.costGems,
+        ownedSkins: [...prev.ownedSkins, skinId],
+        equippedSkinId: skinId,
+      }));
+      notify(`¡Desbloqueaste y equipaste la skin ${skin.name}!`, 'success');
+    },
+    [notify]
   );
 
   const buyOrToggleCosmetic = useCallback(
@@ -634,6 +826,11 @@ export function useBitogranjaGame(simulationActive: boolean) {
     setOfflineSummary(null);
   }, []);
 
+  const closeInterstitial = useCallback(() => {
+    retroAudio.playClick();
+    setInterstitialOpen(false);
+  }, []);
+
   const resetProgress = useCallback(async () => {
     const uid = user?.uid ?? 'guest_local';
     const fresh = await services.persistence.resetState(uid);
@@ -652,20 +849,25 @@ export function useBitogranjaGame(simulationActive: boolean) {
     toast,
     adCoolingProgress,
     purchasingSku,
+    interstitialOpen,
     overheatThreshold: OVERHEAT_THRESHOLD_C,
     tapRoom,
     triggerCryoCooldown,
     payElectricityBill,
     sellBtoForUsd,
     buyBtoWithUsd,
+    openLeveragedPosition,
+    closeLeveragedPosition,
     buyHardware,
     upgradeHardwareFirmware,
     buyCooling,
     createStake,
     claimStake,
     purchaseIapPackage,
+    buyOrEquipSkin,
     buyOrToggleCosmetic,
     dismissOfflineSummary,
+    closeInterstitial,
     resetProgress,
   };
 }

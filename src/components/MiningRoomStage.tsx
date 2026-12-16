@@ -3,6 +3,7 @@ import {
   COSMETICS_CATALOG,
   HARDWARE_CATALOG,
   OVERHEAT_THRESHOLD_C,
+  ROOM_SKINS_CATALOG,
 } from '../data/catalog';
 import type { GameMetrics, GameState } from '../models/game';
 import { formatBto, formatHashrate, formatUsd } from '../utils/format';
@@ -112,6 +113,13 @@ export const MiningRoomStage: React.FC<MiningRoomStageProps> = ({
     ? 4
     : Math.min(11, 6 + Math.floor(metrics.stakingHashMultiplier * 1.5));
 
+  const activeSkin = state.equippedSkinId
+    ? ROOM_SKINS_CATALOG.find((s) => s.id === state.equippedSkinId) ?? null
+    : null;
+  const activeBgPath = activeSkin ? activeSkin.backgroundPath : metrics.roomTier.backgroundPath;
+  const activeRoomLabel = activeSkin ? activeSkin.name : metrics.roomTier.name;
+  const activeAccent = activeSkin ? activeSkin.accentColor : metrics.roomTier.accentColor;
+
   return (
     <div
       id="mining-room-stage"
@@ -125,14 +133,14 @@ export const MiningRoomStage: React.FC<MiningRoomStageProps> = ({
           onTapRoom();
         }
       }}
-      className={`relative w-full flex-1 min-h-[195px] cursor-pointer overflow-hidden border-y-2 border-[#2c3e6b] bg-[#070812] select-none ${
+      className={`relative w-full flex-1 min-h-[180px] cursor-pointer overflow-hidden border-y-2 border-[#2c3e6b] bg-[#070812] select-none ${
         isOverheating ? 'animate-overheat' : ''
       }`}
     >
-      {/* Evolutionary Background */}
+      {/* Evolutionary Background OR Equipped Themed Skin */}
       <img
-        src={metrics.roomTier.backgroundPath}
-        alt={metrics.roomTier.name}
+        src={activeBgPath}
+        alt={activeRoomLabel}
         className={`pixelated pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-all duration-500 ${
           isPowerCut ? 'brightness-[0.28] saturate-50' : ''
         }`}
@@ -147,14 +155,14 @@ export const MiningRoomStage: React.FC<MiningRoomStageProps> = ({
         <div className="pointer-events-none absolute inset-0 bg-[#12d6f5]/15 transition-opacity" />
       )}
 
-      {/* Room Evolution Badge (Top-Left) */}
+      {/* Room Evolution / Active Skin Badge (Top-Left) */}
       <div className="pointer-events-none absolute left-2.5 top-2 z-20 flex items-center gap-1.5 border border-[#2c3e6b] bg-[#070a18]/85 px-2 py-1">
         <span
           className="h-2 w-2 shrink-0"
-          style={{ backgroundColor: isPowerCut ? '#ff3355' : metrics.roomTier.accentColor }}
+          style={{ backgroundColor: isPowerCut ? '#ff3355' : activeAccent }}
         />
         <span className="font-pixel-ui text-[9px] text-[#e6f7ff]">
-          {metrics.roomTier.name}
+          {activeRoomLabel}
         </span>
       </div>
 

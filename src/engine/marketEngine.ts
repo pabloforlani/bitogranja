@@ -233,3 +233,55 @@ export function stepMarketTick(market: MarketState, nowMs: number = Date.now()):
     },
   };
 }
+
+/**
+ * Computes liquidation price for a leveraged LONG or SHORT position (90% maintenance margin buffer).
+ */
+export function computeLiquidationPrice(
+  side: 'LONG' | 'SHORT',
+  entryPrice: number,
+  leverage: number
+): number {
+  const moveFraction = 0.9 / Math.max(1, leverage);
+  const raw =
+    side === 'LONG'
+      ? entryPrice * (1 - moveFraction)
+      : entryPrice * (1 + moveFraction);
+  return Number(Math.max(0.01, raw).toFixed(3));
+}
+
+export interface PositionPnlSnapshot {
+  pnlUsd: number;
+  roePct: number;
+  equityUsd: number;
+  isLiquidated: boolean;
+}
+
+export function computePositionPnl(
+  pos: { side: 'LONG' | 'SHORT'; leverage: number; marginUsd: number; entryPrice: number; liquidationPrice: number },
+  currentPrice: number
+): PositionPnlSnapshot {
+  const priceChangeRatio =
+    pos.side === 'LONG'
+      ? (currentPrice - pos.entryPrice) / pos.entryPrice
+      : (pos.entryPrice - currentPrice) / pos.entryPrice;
+
+  const pnlUsd = pos.marginUsd * pos.leverage * priceChangeRatio;
+  const equityUsd = Math.max(0, pos.marginUsd + pnlUsd);
+  const roePct = (pnlUsd / Math.max(0.01, pos.marginUsd)) * 100;
+
+  const hitLiq =
+    pos.side === 'LONG'
+      ? currentPrice <= pos.liquidationPrice
+      : currentPrice >= pos.liquidationPrice;
+
+  const isLiquidated = hitLiq || equityUsd <= 0.01;
+
+  return {
+    pnlUsd: isLiquidated ? -pos.marginUsd : pnlUsd,
+    roePct: isLiquidated ? -100 : roePct,
+    equityUsd: isLiquidated ? 0 : equityUsd,
+    isLiquidated,
+  };
+}
+

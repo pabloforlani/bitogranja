@@ -1,4 +1,4 @@
-import { IAP_PACKAGES } from '../data/catalog';
+import { ALL_IAP_PRODUCTS } from '../data/catalog';
 import type { BillingPurchaseResult, IapPackageDef } from '../models/game';
 import type { IBillingService, IRewardedAdService } from './contracts';
 
@@ -11,11 +11,11 @@ export class SimulatedGooglePlayBillingService implements IBillingService {
   public readonly providerName = 'SimulatedGooglePlayBilling';
 
   public async getAvailableProducts(): Promise<IapPackageDef[]> {
-    return IAP_PACKAGES;
+    return ALL_IAP_PRODUCTS;
   }
 
   public async purchaseProduct(sku: string): Promise<BillingPurchaseResult> {
-    const pkg = IAP_PACKAGES.find((p) => p.sku === sku);
+    const pkg = ALL_IAP_PRODUCTS.find((p) => p.sku === sku);
     if (!pkg) {
       return {
         success: false,

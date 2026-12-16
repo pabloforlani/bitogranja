@@ -35,10 +35,14 @@ export class LocalStoragePersistenceService implements IPersistenceService {
             ? parsed.electricityBillUsd
             : 0,
         isPowerCut: Boolean(parsed.isPowerCut),
+        adsRemoved: Boolean(parsed.adsRemoved),
         ownedHardware: { ...base.ownedHardware, ...(parsed.ownedHardware ?? {}) },
         hardwareUpgrades: { ...(parsed.hardwareUpgrades ?? {}) },
         ownedCooling: { ...(parsed.ownedCooling ?? {}) },
         activeStakes: Array.isArray(parsed.activeStakes) ? parsed.activeStakes : [],
+        openPositions: Array.isArray(parsed.openPositions) ? parsed.openPositions : [],
+        ownedSkins: Array.isArray(parsed.ownedSkins) ? parsed.ownedSkins : [],
+        equippedSkinId: typeof parsed.equippedSkinId === 'string' ? parsed.equippedSkinId : null,
         ownedCosmetics: Array.isArray(parsed.ownedCosmetics) ? parsed.ownedCosmetics : [],
         equippedCosmetics: Array.isArray(parsed.equippedCosmetics) ? parsed.equippedCosmetics : [],
         market:

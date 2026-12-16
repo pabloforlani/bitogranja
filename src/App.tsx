@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { retroAudio } from './audio/retroAudio';
+import { AdBannerBar, InterstitialAdModal } from './components/AdsOverlay';
 import { BottomStore, type StoreTabId } from './components/BottomStore';
 import { OfflineModal, SystemInfoModal } from './components/GameModals';
 import { LoadingScreen } from './components/LoadingScreen';
@@ -8,6 +9,7 @@ import { StakingModal } from './components/StakingModal';
 import { ThermalBar } from './components/ThermalBar';
 import { TitleScreen } from './components/TitleScreen';
 import { TopHud } from './components/TopHud';
+import { REMOVE_ADS_PACKAGE } from './data/catalog';
 import { useBitogranjaGame } from './hooks/useBitogranjaGame';
 
 type AppScreen = 'loading' | 'title' | 'playing';
@@ -35,6 +37,10 @@ export const App: React.FC = () => {
     retroAudio.startBgm();
     setScreen('playing');
   }, []);
+
+  const handleBuyRemoveAds = useCallback(() => {
+    void game.purchaseIapPackage(REMOVE_ADS_PACKAGE.sku);
+  }, [game]);
 
   const nowMs = Date.now();
   const readyStakesCount = game.state.activeStakes.filter((s) => s.unlocksAt <= nowMs).length;
@@ -112,8 +118,18 @@ export const App: React.FC = () => {
               onBuyCooling={game.buyCooling}
               onSellBto={game.sellBtoForUsd}
               onBuyBto={game.buyBtoWithUsd}
+              onOpenPosition={game.openLeveragedPosition}
+              onClosePosition={game.closeLeveragedPosition}
               onPurchaseIap={game.purchaseIapPackage}
+              onBuyOrEquipSkin={game.buyOrEquipSkin}
               onBuyOrToggleCosmetic={game.buyOrToggleCosmetic}
+            />
+
+            {/* Simulated AdMob Banner (removed permanently once $0.50 Remove Ads is purchased) */}
+            <AdBannerBar
+              adsRemoved={game.state.adsRemoved}
+              purchasingSku={game.purchasingSku}
+              onRemoveAds={handleBuyRemoveAds}
             />
 
             {/* Toast Notification Banner */}
@@ -159,6 +175,13 @@ export const App: React.FC = () => {
               onReset={() => {
                 void game.resetProgress();
               }}
+            />
+
+            <InterstitialAdModal
+              open={game.interstitialOpen && !game.state.adsRemoved}
+              purchasingSku={game.purchasingSku}
+              onClose={game.closeInterstitial}
+              onRemoveAds={handleBuyRemoveAds}
             />
           </>
         )}

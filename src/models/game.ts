@@ -10,13 +10,26 @@ export type RoomTierId = 'gamer_room' | 'tech_garage' | 'mining_warehouse' | 'cr
 
 export type MarketRegime = 'BULL' | 'MOON' | 'NEUTRAL' | 'BEAR' | 'CRASH';
 
+export type PositionSide = 'LONG' | 'SHORT';
+export type LeverageOption = 2 | 5 | 10 | 20;
+
+export interface LeveragedPosition {
+  id: string;
+  side: PositionSide;
+  leverage: LeverageOption;
+  marginUsd: number;
+  entryPrice: number;
+  liquidationPrice: number;
+  openedAt: number;
+}
+
 export interface MarketState {
   priceUsd: number;
   previousPriceUsd: number;
   regime: MarketRegime;
   ticksRemainingInRegime: number;
   headline: string;
-  history: number[]; // Recent BTO/USD price samples (up to 40)
+  history: number[]; // Recent BTO/USD price samples (up to 36)
   sessionHigh: number;
   sessionLow: number;
   lastUpdatedAt: number;
@@ -32,16 +45,26 @@ export interface RoomTierDef {
   accentColor: string;
 }
 
+export interface RoomSkinDef {
+  id: string;
+  name: string;
+  themeTag: string;
+  description: string;
+  backgroundPath: string;
+  accentColor: string;
+  costGems: number;
+}
+
 export interface HardwareItemDef {
   id: string;
   name: string;
   description: string;
   spriteKey: RigSpriteKey;
   spritePath: string;
-  baseHashrateMhs: number; // Base MH/s per unit
-  baseHeatPerSec: number; // Heat units contributed per second
-  powerWatts: number; // Power draw per unit in Watts
-  baseCostUsd: number; // Purchased in USD!
+  baseHashrateMhs: number;
+  baseHeatPerSec: number;
+  powerWatts: number;
+  baseCostUsd: number;
   costMultiplier: number;
   unlockLevel: number;
   xpPerPurchase: number;
@@ -52,10 +75,10 @@ export interface CoolingItemDef {
   name: string;
   description: string;
   iconPath: string;
-  coolingPerSec: number; // Reduces heat/s
-  tapCoolBonus: number; // Extra °C cooled per manual tap
-  powerWatts: number; // Cooling fan/chiller electricity draw in Watts
-  baseCostUsd: number; // Purchased in USD!
+  coolingPerSec: number;
+  tapCoolBonus: number;
+  powerWatts: number;
+  baseCostUsd: number;
   costMultiplier: number;
   unlockLevel: number;
   xpPerPurchase: number;
@@ -66,8 +89,8 @@ export interface StakingPoolDef {
   name: string;
   description: string;
   durationSec: number;
-  interestRate: number; // e.g., 0.12 = +12% return on principal
-  hashMultiplier: number; // e.g., 1.15 = +15% global hash bonus while locked
+  interestRate: number;
+  hashMultiplier: number;
   minAmountBto: number;
   badgeColor: string;
 }
@@ -82,8 +105,11 @@ export interface ActiveStake {
   unlocksAt: number;
 }
 
+export type IapProductKind = 'remove_ads' | 'gems' | 'capital';
+
 export interface IapPackageDef {
   sku: string;
+  kind: IapProductKind;
   name: string;
   description: string;
   priceUsd: number;
@@ -91,6 +117,7 @@ export interface IapPackageDef {
   rewardUsd: number;
   rewardGems: number;
   rewardCryoCharges: number;
+  removesAds?: boolean;
   badge?: string;
 }
 
@@ -114,18 +141,22 @@ export interface GameState {
   totalPowerPaidUsd: number;
   electricityBillUsd: number;
   isPowerCut: boolean;
+  adsRemoved: boolean;
   neonGems: number;
   cryoCharges: number;
   xp: number;
   level: number;
-  temperature: number; // 28°C ambient up to 100°C
-  ownedHardware: Record<string, number>; // id -> quantity
-  hardwareUpgrades: Record<string, number>; // id -> upgrade level (0+)
-  ownedCooling: Record<string, number>; // id -> quantity
+  temperature: number;
+  ownedHardware: Record<string, number>;
+  hardwareUpgrades: Record<string, number>;
+  ownedCooling: Record<string, number>;
   activeStakes: ActiveStake[];
+  openPositions: LeveragedPosition[];
+  ownedSkins: string[];
+  equippedSkinId: string | null;
   ownedCosmetics: string[];
   equippedCosmetics: string[];
-  totalHashesComputed: number; // in MH
+  totalHashesComputed: number;
   market: MarketState;
   lastSavedAt: number;
   createdAt: number;
@@ -135,7 +166,7 @@ export interface GameMetrics {
   rawHashrateMhs: number;
   effectiveHashrateMhs: number;
   stakingHashMultiplier: number;
-  thermalEfficiency: number; // 1.0 normal, drops below 1.0 when > 80°C
+  thermalEfficiency: number;
   isOverheating: boolean;
   isPowerCut: boolean;
   bitocoinsPerSec: number;
@@ -144,7 +175,7 @@ export interface GameMetrics {
   totalPowerWatts: number;
   electricityCostPerSecUsd: number;
   maxUnpaidBillUsd: number;
-  billRatio: number; // 0..1
+  billRatio: number;
   heatGenerationPerSec: number;
   coolingPowerPerSec: number;
   netTempDeltaPerSec: number;
@@ -152,7 +183,7 @@ export interface GameMetrics {
   roomTier: RoomTierDef;
   nextLevelXp: number;
   currentLevelXpStart: number;
-  levelProgress: number; // 0..1
+  levelProgress: number;
 }
 
 export interface OfflineEarningsSummary {

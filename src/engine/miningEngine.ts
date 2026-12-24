@@ -1,17 +1,21 @@
 import {
   AMBIENT_TEMP_C,
+  BASE_OFFLINE_HOURS,
   BASE_SITE_MACHINE_SLOTS,
   BILLING_CYCLE_DAYS,
   BILLING_CYCLE_SECONDS,
   BTO_PER_MH_PER_SEC,
   COOLING_CATALOG,
+  createDailyGoalsForDate,
   ELECTRICITY_USD_PER_KW_PER_SEC,
-  FARM_SITES_CATALOG,
+  generateInitialP2PListings,
   HARDWARE_CATALOG,
+  MAP_ZONES_CATALOG,
   MAX_BIOS_UPGRADES_PER_TYPE,
   MAX_MACHINES_PER_TYPE_PER_SITE,
   MAX_TEMP_C,
   OVERHEAT_THRESHOLD_C,
+  PROPERTIES_CATALOG,
   ROOM_TIERS,
   SECONDS_PER_GAME_DAY,
 } from '../data/catalog';
@@ -23,7 +27,7 @@ import type {
 } from '../models/game';
 import { createInitialMarketState } from './marketEngine';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export function getXpForLevel(level: number): number {
   if (level <= 1) return 0;
@@ -48,6 +52,23 @@ export function getRoomTierForLevel(level: number): RoomTierDef {
   return current;
 }
 
+export function getNextUnlockLabel(level: number): string {
+  const milestones: Array<{ lvl: number; label: string }> = [
+    { lvl: 3, label: 'Niv. 3: Rig Dual-GPU Retro' },
+    { lvl: 4, label: 'Niv. 4: Extractor Industrial' },
+    { lvl: 5, label: 'Niv. 5: Zona Valle Frío (-28% calor)' },
+    { lvl: 6, label: 'Niv. 6: Sótano Tech + Rack 6x GPU' },
+    { lvl: 8, label: 'Niv. 8: Circuito Líquido Neon' },
+    { lvl: 10, label: 'Niv. 10: Parque Industrial (-28% luz) + Torre ASIC' },
+    { lvl: 12, label: 'Niv. 12: Nave de Minado' },
+    { lvl: 14, label: 'Niv. 14: Clúster Blade + Chiller N2' },
+    { lvl: 15, label: 'Niv. 15: Distrito Central (+15% Hash)' },
+    { lvl: 18, label: 'Niv. 18: Granja Cryo-Industrial + Cryo-Quantum' },
+  ];
+  const next = milestones.find((m) => m.lvl > level);
+  return next ? `Próx. ${next.label}` : '¡Todos los tiers y zonas desbloqueados!';
+}
+
 export function getHardwareUnitCostUsd(defId: string, ownedQty: number): number {
   const def = HARDWARE_CATALOG.find((h) => h.id === defId);
   if (!def) return Infinity;
@@ -66,10 +87,6 @@ export function getCoolingUnitCostUsd(defId: string, ownedQty: number): number {
   return Math.round(def.baseCostUsd * Math.pow(def.costMultiplier, ownedQty));
 }
 
-/**
- * Repair cost & duration scale proportionally with equipment price:
- * more expensive rigs take more USD and more time to repair.
- */
 export function getRepairQuote(defId: string): { costUsd: number; durationSec: number } {
   const def = HARDWARE_CATALOG.find((h) => h.id === defId);
   if (!def) return { costUsd: 0, durationSec: 30 };
@@ -78,39 +95,36 @@ export function getRepairQuote(defId: string): { costUsd: number; durationSec: n
   return { costUsd, durationSec };
 }
 
-/**
- * Thermal damage probability per 5-second overheat check when temp >= 80°C.
- * Starts low (1.5%) and increases progressively each time the machine suffers repeated overheating.
- */
 export function computeThermalBreakChance(temperature: number, stressCount: number): number {
   if (temperature < OVERHEAT_THRESHOLD_C) return 0;
-  const excessSeverity = 1 + ((temperature - OVERHEAT_THRESHOLD_C) / (MAX_TEMP_C - OVERHEAT_THRESHOLD_C)) * 1.1;
+  const excessSeverity =
+    1 + ((temperature - OVERHEAT_THRESHOLD_C) / (MAX_TEMP_C - OVERHEAT_THRESHOLD_C)) * 1.1;
   const base = 0.015 + stressCount * 0.024;
   return Math.min(0.48, base * excessSeverity);
 }
 
-/**
- * Combined Leaderboard Points formula:
- * Combines USD, BTO value, Level progression, and Trading Score (gains add, losses subtract).
- */
 export function computeLeaderboardPoints(state: GameState): number {
   const usdPoints = state.usd * 0.5;
-  const btoPoints = state.bitocoins * state.market.priceUsd * 0.65;
+  const btoPoints = (state.bitocoins + state.uncollectedBto) * state.market.priceUsd * 0.65;
   const levelPoints = state.level * 250 + state.xp * 0.15;
   const total = Math.round(usdPoints + btoPoints + levelPoints + state.tradingScore);
   return Math.max(0, total);
 }
 
-export function createInitialGameState(playerId = 'guest_local', playerName = 'Minero Retro'): GameState {
+export function createInitialGameState(
+  playerId = 'guest_local',
+  playerName = 'Minero Retro'
+): GameState {
   const now = Date.now();
   return {
     version: SAVE_VERSION,
     playerId,
     playerName,
     bitocoins: 15,
-    usd: 14,
+    uncollectedBto: 0,
+    usd: 18,
     totalBitocoinsEarned: 15,
-    totalUsdEarned: 14,
+    totalUsdEarned: 18,
     totalPowerPaidUsd: 0,
     electricityBillUsd: 0,
     overdueBillUsd: 0,
@@ -118,6 +132,11 @@ export function createInitialGameState(playerId = 'guest_local', playerName = 'M
     totalGameDaysElapsed: 0,
     isPowerCut: false,
     adsRemoved: false,
+    autoPayPowerUnlocked: false,
+    autoPayPowerEnabled: false,
+    offlineHoursLevel: 0,
+    harvestBoostUntil: 0,
+    energyBoostUntil: 0,
     neonGems: 40,
     cryoCharges: 2,
     xp: 0,
@@ -132,8 +151,10 @@ export function createInitialGameState(playerId = 'guest_local', playerName = 'M
     activeRepairs: [],
     hardwareUpgrades: {},
     ownedCooling: {},
-    ownedSites: {},
-    rentedSites: [],
+    ownedProperties: [],
+    rentedProperties: [],
+    p2pListings: generateInitialP2PListings(),
+    dailyGoals: createDailyGoalsForDate(),
     activeStakes: [],
     openPositions: [],
     ownedSkins: [],
@@ -178,29 +199,59 @@ export function computeGameMetrics(state: GameState, nowMs: number = Date.now())
     totalPowerWatts += qty * cool.powerWatts;
   }
 
-  // Farm sites capacity calculation
-  let extraOwnedSlots = 0;
-  let extraOwnedSites = 0;
-  for (const site of FARM_SITES_CATALOG) {
-    const qty = state.ownedSites[site.id] ?? 0;
-    if (qty > 0) {
-      extraOwnedSites += qty;
-      extraOwnedSlots += qty * site.extraMachineSlots;
+  // Real Estate portfolio: calculate extra machine slots, zone-weighted multipliers & P2P rent income
+  let extraMiningSlots = 0;
+  let miningPropertiesCount = 0;
+  let dailyP2PRentIncomeUsd = 0;
+  let monthlyRentDueUsd = 0;
+
+  let weightedHeatSum = BASE_SITE_MACHINE_SLOTS * 1.0;
+  let weightedPowerSum = BASE_SITE_MACHINE_SLOTS * 1.0;
+  let weightedHashSum = BASE_SITE_MACHINE_SLOTS * 1.0;
+  let totalWeight = BASE_SITE_MACHINE_SLOTS;
+
+  for (const prop of state.ownedProperties) {
+    const def = PROPERTIES_CATALOG.find((p) => p.id === prop.defId);
+    const zone = MAP_ZONES_CATALOG.find((z) => z.id === prop.zoneId);
+    if (!def || !zone) continue;
+
+    if (prop.usage === 'mining') {
+      miningPropertiesCount += 1;
+      extraMiningSlots += def.extraMachineSlots;
+      weightedHeatSum += def.extraMachineSlots * zone.heatMultiplier;
+      weightedPowerSum += def.extraMachineSlots * zone.powerCostMultiplier;
+      weightedHashSum += def.extraMachineSlots * zone.hashMultiplier;
+      totalWeight += def.extraMachineSlots;
+    } else if (prop.usage === 'rented_out') {
+      dailyP2PRentIncomeUsd += def.p2pDailyRentIncomeUsd;
     }
   }
 
-  let extraRentedSlots = 0;
-  let monthlyRentDueUsd = 0;
-  for (const rent of state.rentedSites) {
-    const def = FARM_SITES_CATALOG.find((s) => s.id === rent.siteDefId);
-    if (!def) continue;
-    extraRentedSlots += def.extraMachineSlots;
+  for (const rent of state.rentedProperties) {
+    const def = PROPERTIES_CATALOG.find((p) => p.id === rent.defId);
+    const zone = MAP_ZONES_CATALOG.find((z) => z.id === rent.zoneId);
+    if (!def || !zone) continue;
+
+    miningPropertiesCount += 1;
+    extraMiningSlots += def.extraMachineSlots;
     monthlyRentDueUsd += rent.monthlyRentUsd;
+    weightedHeatSum += def.extraMachineSlots * zone.heatMultiplier;
+    weightedPowerSum += def.extraMachineSlots * zone.powerCostMultiplier;
+    weightedHashSum += def.extraMachineSlots * zone.hashMultiplier;
+    totalWeight += def.extraMachineSlots;
   }
 
-  const activeSitesCount = 1 + extraOwnedSites + state.rentedSites.length;
-  const maxTotalMachineSlots = BASE_SITE_MACHINE_SLOTS + extraOwnedSlots + extraRentedSlots;
+  const zoneHeatMultiplier = weightedHeatSum / totalWeight;
+  const zonePowerCostMultiplier = weightedPowerSum / totalWeight;
+  const zoneHashMultiplier = weightedHashSum / totalWeight;
+
+  const activeSitesCount = 1 + miningPropertiesCount;
+  const maxTotalMachineSlots = BASE_SITE_MACHINE_SLOTS + extraMiningSlots;
   const maxUnitsPerHardwareType = MAX_MACHINES_PER_TYPE_PER_SITE * activeSitesCount;
+
+  // Optional rewarded video boosts
+  const harvestBoostActive = state.harvestBoostUntil > nowMs;
+  const energyBoostActive = state.energyBoostUntil > nowMs;
 
   // Active staking hash multipliers
   let stakingHashMultiplier = 1;
@@ -212,8 +263,6 @@ export function computeGameMetrics(state: GameState, nowMs: number = Date.now())
   stakingHashMultiplier = Math.min(stakingHashMultiplier, 4.0);
 
   const isPowerCut = state.isPowerCut;
-
-  // Thermal penalty above 80°C
   const isOverheating = !isPowerCut && state.temperature >= OVERHEAT_THRESHOLD_C;
   let thermalEfficiency = 1.0;
   if (isOverheating) {
@@ -224,30 +273,40 @@ export function computeGameMetrics(state: GameState, nowMs: number = Date.now())
     thermalEfficiency = Math.max(0.35, 1.0 - excessRatio * 0.65);
   }
 
+  const boostHashMult = harvestBoostActive ? 2.0 : 1.0;
   const effectiveHashrateMhs = isPowerCut
     ? 0
-    : rawHashrateMhs * stakingHashMultiplier * thermalEfficiency;
+    : rawHashrateMhs *
+      stakingHashMultiplier *
+      zoneHashMultiplier *
+      thermalEfficiency *
+      boostHashMult;
 
   const bitocoinsPerSec = effectiveHashrateMhs * BTO_PER_MH_PER_SEC;
+
+  const energyDiscountMult = energyBoostActive ? 0.4 : 1.0;
   const electricityCostPerSecUsd = isPowerCut
     ? 0
-    : (totalPowerWatts / 1000) * ELECTRICITY_USD_PER_KW_PER_SEC;
+    : (totalPowerWatts / 1000) *
+      ELECTRICITY_USD_PER_KW_PER_SEC *
+      zonePowerCostMultiplier *
+      energyDiscountMult;
 
   const estimatedUsdPerSec = bitocoinsPerSec * state.market.priceUsd;
   const netProfitUsdPerSec = estimatedUsdPerSec - electricityCostPerSecUsd;
 
+  const adjustedHeatGen = heatGenerationPerSec * zoneHeatMultiplier;
   let netTempDeltaPerSec: number;
   if (isPowerCut || rawHashrateMhs <= 0) {
     netTempDeltaPerSec = -3.8;
   } else {
-    const netHeat = heatGenerationPerSec - coolingPowerPerSec;
+    const netHeat = adjustedHeatGen - coolingPowerPerSec;
     netTempDeltaPerSec =
       netHeat > 0
         ? Math.min(4.6, netHeat * 0.56)
         : Math.max(-5.5, netHeat * 0.85 - 0.35);
   }
 
-  // 30-day billing cycle clock (60s = 1 day)
   const clampedCycleSec = Math.max(0, state.billingCycleElapsedSec);
   const completedDaysInCycle = Math.min(
     BILLING_CYCLE_DAYS - 1,
@@ -268,6 +327,11 @@ export function computeGameMetrics(state: GameState, nowMs: number = Date.now())
     rawHashrateMhs,
     effectiveHashrateMhs,
     stakingHashMultiplier,
+    zoneHashMultiplier,
+    zoneHeatMultiplier,
+    zonePowerCostMultiplier,
+    harvestBoostActive,
+    energyBoostActive,
     thermalEfficiency,
     isOverheating,
     isPowerCut,
@@ -285,14 +349,17 @@ export function computeGameMetrics(state: GameState, nowMs: number = Date.now())
     maxTotalMachineSlots,
     maxUnitsPerHardwareType,
     monthlyRentDueUsd,
+    dailyP2PRentIncomeUsd,
+    offlineHoursCap: BASE_OFFLINE_HOURS + state.offlineHoursLevel,
     leaderboardPoints: computeLeaderboardPoints(state),
-    heatGenerationPerSec,
+    heatGenerationPerSec: adjustedHeatGen,
     coolingPowerPerSec,
     netTempDeltaPerSec,
     roomTier,
     nextLevelXp,
     currentLevelXpStart,
     levelProgress,
+    nextUnlockLabel: getNextUnlockLabel(level),
   };
 }
 
@@ -302,13 +369,13 @@ export interface StepSimulationResult {
     totalDueUsd: number;
     paidUsd: number;
     powerCutTriggered: boolean;
+    paidViaAutoDebit: boolean;
   };
+  autoReconnectedAmountUsd?: number;
+  dailyRentIncomeUsd?: number;
   completedRepairHardwareIds: string[];
 }
 
-/**
- * Advances mining, thermal, repair timers, and 30-day electricity/rent billing cycle.
- */
 export function stepSimulation(
   state: GameState,
   deltaSec: number,
@@ -318,7 +385,7 @@ export function stepSimulation(
     return { nextState: state, completedRepairHardwareIds: [] };
   }
 
-  // 1) Resolve any completed timed repair jobs first
+  // 1) Resolve completed repair jobs
   let brokenHardware = state.brokenHardware;
   let activeRepairs = state.activeRepairs;
   const completedRepairHardwareIds: string[] = [];
@@ -351,40 +418,76 @@ export function stepSimulation(
 
   const metrics = computeGameMetrics(workingState, nowMs);
 
+  // Newly mined BTO accumulates in uncollectedBto for satisfying Harvest button + particles!
   const earnedBto = metrics.bitocoinsPerSec * deltaSec;
   const computedMh = metrics.effectiveHashrateMhs * deltaSec;
 
-  // 2) Advance 30-day billing clock (1 minute = 1 game day)
   let nextBillUsd = workingState.electricityBillUsd + metrics.electricityCostPerSecUsd * deltaSec;
   let nextOverdueUsd = workingState.overdueBillUsd;
   let nextUsd = workingState.usd;
+  let nextTotalUsdEarned = workingState.totalUsdEarned;
   let nextTotalPowerPaid = workingState.totalPowerPaidUsd;
   let nextPowerCut = workingState.isPowerCut;
-  let nextRentedSites = workingState.rentedSites;
+  let nextRentedProperties = workingState.rentedProperties;
   let nextCycleSec = workingState.billingCycleElapsedSec + deltaSec;
   let nextTotalDays = workingState.totalGameDaysElapsed;
   let monthlyBillEvent: StepSimulationResult['monthlyBillEvent'];
+  let autoReconnectedAmountUsd: number | undefined;
+  let dailyRentIncomeUsd: number | undefined;
 
+  // Auto-pay power reconnect if Auto-Debit is active and player got enough virtual USD
+  if (
+    workingState.autoPayPowerUnlocked &&
+    workingState.autoPayPowerEnabled &&
+    nextPowerCut &&
+    nextOverdueUsd > 0 &&
+    nextUsd >= nextOverdueUsd
+  ) {
+    nextUsd -= nextOverdueUsd;
+    nextTotalPowerPaid += nextOverdueUsd;
+    autoReconnectedAmountUsd = nextOverdueUsd;
+    nextOverdueUsd = 0;
+    nextPowerCut = false;
+  }
+
+  // Daily clock tick (60s = 1 game day) -> credit P2P rental income from properties rented to other players
   const prevDayIndex = Math.floor(workingState.billingCycleElapsedSec / SECONDS_PER_GAME_DAY);
   const currDayIndex = Math.floor(nextCycleSec / SECONDS_PER_GAME_DAY);
   if (currDayIndex > prevDayIndex) {
     const daysPassed = currDayIndex - prevDayIndex;
     nextTotalDays += daysPassed;
-    if (nextRentedSites.length > 0) {
-      nextRentedSites = nextRentedSites.map((r) => ({
+    if (metrics.dailyP2PRentIncomeUsd > 0) {
+      const income = metrics.dailyP2PRentIncomeUsd * daysPassed;
+      nextUsd += income;
+      nextTotalUsdEarned += income;
+      dailyRentIncomeUsd = income;
+    }
+    if (nextRentedProperties.length > 0) {
+      nextRentedProperties = nextRentedProperties.map((r) => ({
         ...r,
         daysRemaining: Math.max(0, r.daysRemaining - daysPassed),
       }));
     }
   }
 
-  // Day 30 reached -> auto-charge monthly electricity bill + active site rents!
+  // Auto-debit current bill smoothly when enabled if player has virtual USD and bill > $5 (optional protection)
+  if (
+    workingState.autoPayPowerUnlocked &&
+    workingState.autoPayPowerEnabled &&
+    !nextPowerCut &&
+    nextCycleSec >= BILLING_CYCLE_SECONDS - 1 &&
+    nextBillUsd > 0 &&
+    nextUsd >= nextBillUsd
+  ) {
+    // Handled cleanly in Day 30 below with paidViaAutoDebit flag
+  }
+
+  // Day 30 billing settlement
   if (nextCycleSec >= BILLING_CYCLE_SECONDS) {
     nextCycleSec = nextCycleSec % BILLING_CYCLE_SECONDS;
-
-    // Renew rented sites whose 30-day period ended if player can afford, else include in due total
-    const rentDue = nextRentedSites.reduce((acc, r) => acc + r.monthlyRentUsd, 0);
+    const rentDue = nextRentedProperties.reduce((acc, r) => acc + r.monthlyRentUsd, 0);
     const totalDueUsd = nextBillUsd + rentDue + nextOverdueUsd;
+    const hasAutoPay = workingState.autoPayPowerUnlocked && workingState.autoPayPowerEnabled;
 
     if (totalDueUsd > 0.01) {
       if (nextUsd >= totalDueUsd) {
@@ -393,12 +496,15 @@ export function stepSimulation(
         nextBillUsd = 0;
         nextOverdueUsd = 0;
         nextPowerCut = false;
-        // Refresh 30-day rental period on paid sites
-        nextRentedSites = nextRentedSites.map((r) => ({ ...r, daysRemaining: BILLING_CYCLE_DAYS }));
+        nextRentedProperties = nextRentedProperties.map((r) => ({
+          ...r,
+          daysRemaining: BILLING_CYCLE_DAYS,
+        }));
         monthlyBillEvent = {
           totalDueUsd,
           paidUsd: totalDueUsd,
           powerCutTriggered: false,
+          paidViaAutoDebit: hasAutoPay,
         };
       } else {
         const paid = Math.max(0, nextUsd);
@@ -411,16 +517,15 @@ export function stepSimulation(
           totalDueUsd,
           paidUsd: paid,
           powerCutTriggered: true,
+          paidViaAutoDebit: hasAutoPay,
         };
       }
     }
   }
 
-  // 3) Update temperature
   let nextTemp = workingState.temperature + metrics.netTempDeltaPerSec * deltaSec;
   nextTemp = Math.min(MAX_TEMP_C, Math.max(AMBIENT_TEMP_C, nextTemp));
 
-  // 4) Passive XP drip from active mining
   const xpGain = Math.max(0, earnedBto * 0.16);
   const nextXp = workingState.xp + xpGain;
   const nextLevel = computeLevelFromXp(nextXp);
@@ -428,18 +533,21 @@ export function stepSimulation(
   return {
     completedRepairHardwareIds,
     monthlyBillEvent,
+    autoReconnectedAmountUsd,
+    dailyRentIncomeUsd,
     nextState: {
       ...workingState,
-      bitocoins: workingState.bitocoins + earnedBto,
+      uncollectedBto: workingState.uncollectedBto + earnedBto,
       usd: nextUsd,
       totalBitocoinsEarned: workingState.totalBitocoinsEarned + earnedBto,
+      totalUsdEarned: nextTotalUsdEarned,
       totalPowerPaidUsd: nextTotalPowerPaid,
       electricityBillUsd: nextBillUsd,
       overdueBillUsd: nextOverdueUsd,
       billingCycleElapsedSec: nextCycleSec,
       totalGameDaysElapsed: nextTotalDays,
       isPowerCut: nextPowerCut,
-      rentedSites: nextRentedSites,
+      rentedProperties: nextRentedProperties,
       totalHashesComputed: workingState.totalHashesComputed + computedMh,
       temperature: nextTemp,
       xp: nextXp,
@@ -448,10 +556,6 @@ export function stepSimulation(
   };
 }
 
-/**
- * Evaluates thermal damage risk every 5 seconds while temperature >= 80°C.
- * Returns updated state + list of hardware names that broke this check.
- */
 export function evaluateThermalDamageTick(state: GameState): {
   nextState: GameState;
   newlyBrokenNames: string[];
@@ -472,8 +576,6 @@ export function evaluateThermalDamageTick(state: GameState): {
 
     const currentStress = nextStress[hw.id] ?? 0;
     const chance = computeThermalBreakChance(state.temperature, currentStress);
-
-    // Every overheat cycle increments stress so repeated overheating makes breaks progressively easier
     nextStress[hw.id] = currentStress + 1;
 
     if (Math.random() < chance) {
@@ -492,6 +594,9 @@ export function evaluateThermalDamageTick(state: GameState): {
   };
 }
 
+/**
+ * Offline progress uses the player's dynamic offlineHoursCap (2h base + 1h per Shop upgrade).
+ */
 export function applyOfflineProgress(
   state: GameState,
   nowMs: number = Date.now()
@@ -501,7 +606,6 @@ export function applyOfflineProgress(
     return { nextState: state, summary: null };
   }
 
-  // Complete any repair jobs that finished while offline
   const nextBroken = { ...state.brokenHardware };
   const remainingRepairs = [];
   let completedRepairsCount = 0;
@@ -514,15 +618,16 @@ export function applyOfflineProgress(
     }
   }
 
-  const MAX_OFFLINE_SEC = 12 * 60 * 60;
-  const effectiveOfflineSec = Math.min(rawElapsedSec, MAX_OFFLINE_SEC);
+  const cappedHours = BASE_OFFLINE_HOURS + (state.offlineHoursLevel ?? 0);
+  const maxOfflineSec = cappedHours * 3600;
+  const effectiveOfflineSec = Math.min(rawElapsedSec, maxOfflineSec);
 
   const metrics = computeGameMetrics(
     { ...state, brokenHardware: nextBroken, activeRepairs: remainingRepairs, temperature: AMBIENT_TEMP_C },
     nowMs
   );
 
-  const OFFLINE_EFFICIENCY = 0.6;
+  const OFFLINE_EFFICIENCY = 0.65;
   const hashesComputedMhs = metrics.effectiveHashrateMhs * effectiveOfflineSec * OFFLINE_EFFICIENCY;
   const earnedBitocoins = hashesComputedMhs * BTO_PER_MH_PER_SEC;
   const electricityAccruedUsd =
@@ -533,7 +638,7 @@ export function applyOfflineProgress(
 
   const nextState: GameState = {
     ...state,
-    bitocoins: state.bitocoins + earnedBitocoins,
+    uncollectedBto: state.uncollectedBto + earnedBitocoins,
     totalBitocoinsEarned: state.totalBitocoinsEarned + earnedBitocoins,
     totalHashesComputed: state.totalHashesComputed + hashesComputedMhs,
     electricityBillUsd: state.electricityBillUsd + electricityAccruedUsd,
@@ -549,6 +654,7 @@ export function applyOfflineProgress(
     nextState,
     summary: {
       elapsedSeconds: effectiveOfflineSec,
+      cappedHours,
       earnedBitocoins,
       electricityAccruedUsd,
       hashesComputedMhs,

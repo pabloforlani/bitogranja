@@ -38,7 +38,10 @@ export interface IBillingService {
 export interface IRewardedAdService {
   readonly providerName: string;
   isAdReady(): boolean;
-  showCoolingRewardedAd(onProgress?: (remainingSec: number) => void): Promise<boolean>;
+  showRewardedVideo(
+    kind: 'cool' | 'harvest_boost' | 'extra_energy',
+    onProgress?: (remainingSec: number) => void
+  ): Promise<boolean>;
 }
 
 export interface ILeaderboardService {

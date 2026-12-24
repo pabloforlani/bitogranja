@@ -12,16 +12,16 @@ Simulador vertical de granja de minado cripto en estilo **pixel art retro de 16 
   - Pantalla de carga negra con moneda de Bitocoin girando y barra de progreso estilo terminal retro (`"Conectando nodos..."`).
   - Pantalla de título con rigs trabajando en vivo, logo pixel art de Bitogranja y botón **Empezar**.
   - Motor de audio retro (`src/audio/retroAudio.ts`) 100% Web Audio API sin archivos MP3 externos: sonido metálico de moneda ("plin"), efectos térmicos/upgrade y melodía chiptune suave con botón de silencio.
-- **Core Loop Económico & Panel Inferior (3 Pestañas)**:
-  - Minería automática en Hashes (`MH/s` → `GH/s` → `TH/s`) generando **Bitocoins (BTO)** con 6 niveles progresivos de hardware y curva de progresión extendida.
-  - **Economía Dual (BTO + USD) y Mercado Fluctuante**: Cotización `BTO / USD` en tiempo real con ciclos aleatorios (**Alcista**, **Bull Run**, **Lateral**, **Bajista** y **Crash**) y gráfico retro en vivo. Cambiá BTO por USD en el mejor momento para pagar la luz y comprar hardware/refrigeración (o comprá BTO en caídas).
-  - **Factura de Luz y Consumo Eléctrico**: Cada rig y sistema de refrigeración consume Watts (`W` → `kW`) que acumulan boleta en USD. Si superás el límite impago de tu sala, se corta la luz y los rigs se detienen hasta reconectar.
-  - Control térmico global con alerta y penalización al superar **80°C**, enfriamiento manual y enfriamiento criogénico / por anuncio recompensado simulado.
-  - **Staking**: Pools de distintos plazos con intereses pasivos en BTO y multiplicadores de hashrate activos.
-  - **Panel Inferior**: `Hardware` (6 tiers de rigs, overclock BIOS y refrigeración en USD), `Mercado` (exchange BTO/USD en vivo) y `Tienda` (paquetes IAP simulados y cosméticos puramente estéticos).
+- **Navegación Inferior Fija (4 Pestañas Independientes)**:
+  - **Granja**: Vista principal de minado a pantalla completa con sprites animados, partículas y números flotantes al cosechar Bitocoins, barra de progreso de nivel visible con próximo desbloqueo, microobjetivos diarios, gestión de hardware/refrigeración/reparación y videos recompensados opcionales (enfriamiento >80 °C, acelerador `x2` y energía extra).
+  - **Mapa**: Mapa interactivo 16-bit con 4 zonas inmobiliarias desbloqueables por nivel (**Suburbio Inicial**, **Valle Frío**, **Parque Industrial**, **Distrito Central**), cada una con pros/contras y compra, venta y alquiler de casas, locales y depósitos tanto propios como P2P entre jugadores.
+  - **Mercado**: Exclusivamente trading de `BTO / USD` con precio fluctuante y dos subpestañas: **Spot** y **Futuros** (posiciones **Long** y **Short** con apalancamiento `2x`–`20x` y puntaje reflejado en la Tabla de Líderes).
+  - **Tienda**: Monetización Google Play Billing en USD real con tres opciones separadas — **a)** quitar publicidad forzada (`$0.50 USD`, manteniendo videos recompensados opcionales), **b)** débito automático de la boleta de luz con USD virtual (`$1.99 USD`) y **c)** mejora escalonada de tiempo offline (`+1h` por nivel hasta 24h con costo progresivo) — además de paquetes de Gemas Neón, Skins temáticas y Cosméticos.
+- **Publicidad (Google AdMob Simulado)**:
+  - Videos recompensados opcionales, anuncios intersticiales únicamente al alternar entre **Mapa ↔ Mercado** con cooldown de 3 minutos, y banner pequeño fijo justo encima de la barra de navegación inferior.
 - **Arquitectura Desacoplada & Persistencia**:
-  - Guardado automático en `localStorage` con cálculo de ganancias offline (`src/engine/miningEngine.ts`).
-  - Contratos de servicio en `src/services/contracts.ts` listos para conectar **Firebase Authentication**, **Cloud Firestore** (validación y progreso offline en servidor) y **Google Play Billing** sin modificar la UI.
+  - Guardado automático en `localStorage` (`v4`) con cálculo de ganancias offline (`src/engine/miningEngine.ts`) y ciclo eléctrico de 30 días (1 min real = 1 día de juego).
+  - Contratos de servicio en `src/services/contracts.ts` listos para conectar **Firebase Authentication**, **Cloud Firestore**, **Google AdMob** y **Google Play Billing** sin modificar la UI.
 
 ## Comandos
 

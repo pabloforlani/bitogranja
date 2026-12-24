@@ -1,23 +1,26 @@
 import React, { useCallback, useState } from 'react';
 import { retroAudio } from './audio/retroAudio';
 import { AdBannerBar, InterstitialAdModal } from './components/AdsOverlay';
-import { BottomStore, type StoreTabId } from './components/BottomStore';
+import { BottomNav } from './components/BottomNav';
 import { OfflineModal, SystemInfoModal } from './components/GameModals';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { LoadingScreen } from './components/LoadingScreen';
-import { MiningRoomStage } from './components/MiningRoomStage';
 import { StakingModal } from './components/StakingModal';
-import { ThermalBar } from './components/ThermalBar';
 import { TitleScreen } from './components/TitleScreen';
 import { TopHud } from './components/TopHud';
+import { FarmTab } from './components/tabs/FarmTab';
+import { MapTab } from './components/tabs/MapTab';
+import { MarketTab } from './components/tabs/MarketTab';
+import { ShopTab } from './components/tabs/ShopTab';
 import { REMOVE_ADS_PACKAGE } from './data/catalog';
 import { useBitogranjaGame } from './hooks/useBitogranjaGame';
+import type { MainNavTab } from './models/game';
 
 type AppScreen = 'loading' | 'title' | 'playing';
 
 export const App: React.FC = () => {
   const [screen, setScreen] = useState<AppScreen>('loading');
-  const [activeStoreTab, setActiveStoreTab] = useState<StoreTabId>('hardware');
+  const [activeTab, setActiveTab] = useState<MainNavTab>('farm');
   const [muted, setMuted] = useState<boolean>(() => retroAudio.isMuted());
   const [stakingOpen, setStakingOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
@@ -40,12 +43,25 @@ export const App: React.FC = () => {
     setScreen('playing');
   }, []);
 
+  const handleSelectTab = useCallback(
+    (nextTab: MainNavTab) => {
+      if (nextTab === activeTab) return;
+      retroAudio.playClick();
+      game.maybeTriggerMapMarketInterstitial(activeTab, nextTab);
+      setActiveTab(nextTab);
+    },
+    [activeTab, game]
+  );
+
   const handleBuyRemoveAds = useCallback(() => {
     void game.purchaseIapPackage(REMOVE_ADS_PACKAGE.sku);
   }, [game]);
 
   const nowMs = Date.now();
   const readyStakesCount = game.state.activeStakes.filter((s) => s.unlocksAt <= nowMs).length;
+  const claimableGoalsCount = game.state.dailyGoals.goals.filter(
+    (g) => !g.claimed && g.progress >= g.target
+  ).length;
 
   return (
     <div className="flex h-dvh w-full items-center justify-center bg-[#03040a]">
@@ -82,56 +98,83 @@ export const App: React.FC = () => {
                 retroAudio.playClick();
                 setSystemInfoOpen(true);
               }}
-              onOpenMarketTab={() => {
-                retroAudio.playClick();
-                setActiveStoreTab('market');
-              }}
+              onOpenMarketTab={() => handleSelectTab('market')}
             />
 
-            <MiningRoomStage state={game.state} metrics={game.metrics} />
+            {/* Main 4-Tab Content Area */}
+            <main className="relative flex flex-1 flex-col overflow-hidden">
+              {activeTab === 'farm' && (
+                <FarmTab
+                  state={game.state}
+                  metrics={game.metrics}
+                  rewardedAdStatus={game.rewardedAdStatus}
+                  onHarvest={game.harvestBitocoins}
+                  onWatchRewardedVideo={(kind) => {
+                    void game.watchRewardedVideo(kind);
+                  }}
+                  onUseCryoCharge={game.useCryoCharge}
+                  onPayElectricity={game.payElectricityBill}
+                  onClaimDailyGoal={game.claimDailyGoal}
+                  onBuyHardware={game.buyHardware}
+                  onSellHardware={game.sellHardwareUnit}
+                  onRepairHardware={game.startRepairHardware}
+                  onUpgradeHardware={game.upgradeHardwareFirmware}
+                  onBuyCooling={game.buyCooling}
+                  onGoToMap={() => handleSelectTab('map')}
+                />
+              )}
 
-            <ThermalBar
-              state={game.state}
-              metrics={game.metrics}
-              adCoolingProgress={game.adCoolingProgress}
-              onCryoAdCool={() => {
-                void game.triggerCryoCooldown(true);
-              }}
-              onCryoChargeCool={() => {
-                void game.triggerCryoCooldown(false);
-              }}
-              onPayElectricity={game.payElectricityBill}
-            />
+              {activeTab === 'map' && (
+                <MapTab
+                  state={game.state}
+                  metrics={game.metrics}
+                  onBuyProperty={game.buyProperty}
+                  onRentProperty={game.rentProperty}
+                  onAcceptP2PListing={game.acceptP2PListing}
+                  onTogglePropertyRentOut={game.togglePropertyRentOut}
+                  onSellOwnedProperty={game.sellOwnedProperty}
+                />
+              )}
 
-            <BottomStore
-              activeTab={activeStoreTab}
-              onChangeTab={(tab) => {
-                retroAudio.playClick();
-                setActiveStoreTab(tab);
-              }}
-              state={game.state}
-              metrics={game.metrics}
-              purchasingSku={game.purchasingSku}
-              onBuyHardware={game.buyHardware}
-              onSellHardware={game.sellHardwareUnit}
-              onRepairHardware={game.startRepairHardware}
-              onUpgradeHardware={game.upgradeHardwareFirmware}
-              onBuyCooling={game.buyCooling}
-              onBuySite={game.buyFarmSite}
-              onRentSite={game.rentFarmSite}
-              onSellBto={game.sellBtoForUsd}
-              onBuyBto={game.buyBtoWithUsd}
-              onOpenPosition={game.openLeveragedPosition}
-              onClosePosition={game.closeLeveragedPosition}
-              onPurchaseIap={game.purchaseIapPackage}
-              onBuyOrEquipSkin={game.buyOrEquipSkin}
-              onBuyOrToggleCosmetic={game.buyOrToggleCosmetic}
-            />
+              {activeTab === 'market' && (
+                <MarketTab
+                  state={game.state}
+                  onSellBto={game.sellBtoForUsd}
+                  onBuyBto={game.buyBtoWithUsd}
+                  onOpenPosition={game.openLeveragedPosition}
+                  onClosePosition={game.closeLeveragedPosition}
+                />
+              )}
 
+              {activeTab === 'shop' && (
+                <ShopTab
+                  state={game.state}
+                  metrics={game.metrics}
+                  purchasingSku={game.purchasingSku}
+                  onPurchaseIap={(sku) => {
+                    void game.purchaseIapPackage(sku);
+                  }}
+                  onToggleAutoPayPower={game.toggleAutoPayPower}
+                  onBuyOrEquipSkin={game.buyOrEquipSkin}
+                  onBuyOrToggleCosmetic={game.buyOrToggleCosmetic}
+                />
+              )}
+            </main>
+
+            {/* Fixed AdMob Small Banner directly above Bottom Navigation */}
             <AdBannerBar
               adsRemoved={game.state.adsRemoved}
               purchasingSku={game.purchasingSku}
               onRemoveAds={handleBuyRemoveAds}
+            />
+
+            {/* Fixed 4-Tab Bottom Navigation Bar */}
+            <BottomNav
+              activeTab={activeTab}
+              brokenMachinesCount={game.metrics.totalBrokenMachines}
+              openPositionsCount={game.state.openPositions.length}
+              claimableGoalsCount={claimableGoalsCount}
+              onSelectTab={handleSelectTab}
             />
 
             {game.toast && (

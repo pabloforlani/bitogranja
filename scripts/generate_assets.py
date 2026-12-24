@@ -118,6 +118,19 @@ def process_skins():
         save_png(img_q, target)
 
 
+def process_city_map():
+    print("1c. Optimizing interactive 4-zone city map...")
+    files = os.listdir(ARTIFACTS_DIR)
+    matches = sorted([f for f in files if f.startswith("city_map") and f.endswith((".jpg", ".png"))])
+    if not matches:
+        raise FileNotFoundError("Missing generated city_map")
+    src = os.path.join(ARTIFACTS_DIR, matches[-1])
+    img = Image.open(src).convert("RGB")
+    img = img.resize((400, 225), Image.Resampling.LANCZOS)
+    img_q = img.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    save_png(img_q, "ui/city_map.png")
+
+
 def process_logo():
     print("2. Processing transparent pixel art logo...")
     files = os.listdir(ARTIFACTS_DIR)
@@ -694,6 +707,20 @@ def generate_icons():
     d.line([(5, 10), (26, 10)], fill=P["CY2"])
     save_png(img, "icons/hardware_gpu.png")
 
+    # 8) Map Pin / Folded Map Icon
+    img = Image.new("RGBA", (32, 32), P["T"])
+    d = ImageDraw.Draw(img)
+    # Folded retro map base
+    d.polygon([(3, 12), (12, 9), (20, 12), (29, 9), (29, 25), (20, 28), (12, 25), (3, 28)], fill=P["SLATE1"], outline=P["OUT"])
+    d.polygon([(5, 13), (12, 11), (12, 24), (5, 26)], fill=P["CY0"])
+    d.polygon([(12, 11), (20, 14), (20, 26), (12, 24)], fill=P["GR0"])
+    d.polygon([(20, 14), (27, 11), (27, 24), (20, 26)], fill=P["SLATE0"])
+    # Neon location pin on top
+    d.ellipse([11, 3, 21, 13], fill=P["GD2"], outline=P["OUT"])
+    d.polygon([(12, 11), (20, 11), (16, 19)], fill=P["GD2"], outline=P["OUT"])
+    d.ellipse([14, 6, 18, 10], fill=P["CY3"])
+    save_png(img, "icons/map_pin.png")
+
     # 8) Sound On & Sound Off icons
     for on in (True, False):
         img = Image.new("RGBA", (32, 32), P["T"])
@@ -897,6 +924,7 @@ def generate_contact_sheet():
 if __name__ == "__main__":
     process_backgrounds()
     process_skins()
+    process_city_map()
     process_logo()
     generate_rig_pc_gamer()
     generate_rig_gpu_starter()

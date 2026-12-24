@@ -139,11 +139,12 @@ export const InterstitialAdModal: React.FC<InterstitialAdModalProps> = ({
             className="pixelated mb-3 h-14 w-14 animate-float-slow"
           />
           <h2 className="font-pixel-title text-xs text-[#99f6ff]">
-            ¿CANSADO DE LOS ANUNCIOS?
+            ¿QUITAR PUBLICIDAD FORZADA?
           </h2>
           <p className="mt-2 font-pixel-ui text-[10px] leading-relaxed text-[#8da3cc]">
-            Eliminá todos los banners e intersticiales de Bitogranja para siempre, activá
-            enfriamiento Cryo instantáneo y recibí <strong className="text-[#99f6ff]">+25 Gemas</strong> de regalo.
+            Eliminá el banner fijo y los intersticiales entre Mapa y Mercado para siempre (los
+            videos opcionales con recompensa siguen disponibles) y recibí{' '}
+            <strong className="text-[#99f6ff]">+25 Gemas</strong> de regalo.
           </p>
 
           <button
@@ -153,7 +154,7 @@ export const InterstitialAdModal: React.FC<InterstitialAdModalProps> = ({
             onClick={onRemoveAds}
             className="pixel-btn mt-4 w-full bg-[#f5aa14] py-2.5 font-pixel-title text-[9px] text-[#060812] hover:bg-[#ffbe3b]"
           >
-            {isBuying ? 'PROCESANDO...' : 'ELIMINAR PUBLICIDAD · $0.50 USD'}
+            {isBuying ? 'PROCESANDO...' : 'QUITAR ADS FORZADOS · $0.50 USD'}
           </button>
         </div>
       </div>

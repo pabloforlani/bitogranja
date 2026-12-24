@@ -15,6 +15,7 @@ const TERMINAL_STEPS = [
 
 const PRELOAD_ASSETS = [
   './assets/ui/logo_bitogranja.png',
+  './assets/ui/city_map.png',
   './assets/backgrounds/bg_tier1_gamer.png',
   './assets/backgrounds/bg_tier2_garage.png',
   './assets/backgrounds/bg_tier3_warehouse.png',
@@ -37,6 +38,7 @@ const PRELOAD_ASSETS = [
   './assets/icons/usd.png',
   './assets/icons/power_bill.png',
   './assets/icons/market_chart.png',
+  './assets/icons/map_pin.png',
   './assets/icons/hash.png',
   './assets/icons/fan_cooling.png',
   './assets/icons/staking_lock.png',

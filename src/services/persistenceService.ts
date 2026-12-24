@@ -1,10 +1,15 @@
+import {
+  createDailyGoalsForDate,
+  generateInitialP2PListings,
+  getTodayDateKey,
+} from '../data/catalog';
 import { applyOfflineProgress, createInitialGameState, SAVE_VERSION } from '../engine/miningEngine';
 import { createInitialMarketState } from '../engine/marketEngine';
 import type { GameState, OfflineEarningsSummary } from '../models/game';
 import type { IPersistenceService } from './contracts';
 
-const SAVE_STORAGE_KEY = 'bitogranja_save_v3';
-const PREV_STORAGE_KEY = 'bitogranja_save_v2';
+const SAVE_STORAGE_KEY = 'bitogranja_save_v4';
+const PREV_STORAGE_KEY = 'bitogranja_save_v3';
 
 export class LocalStoragePersistenceService implements IPersistenceService {
   public readonly backendName = 'LocalStorage (Firestore Ready)';
@@ -22,12 +27,28 @@ export class LocalStoragePersistenceService implements IPersistenceService {
 
       const parsed = JSON.parse(raw) as Partial<GameState>;
       const base = createInitialGameState(userId);
+      const todayKey = getTodayDateKey();
+      const validDailyGoals =
+        parsed.dailyGoals &&
+        parsed.dailyGoals.dateKey === todayKey &&
+        Array.isArray(parsed.dailyGoals.goals) &&
+        parsed.dailyGoals.goals.length === 3
+          ? parsed.dailyGoals
+          : createDailyGoalsForDate(todayKey);
+
       const merged: GameState = {
         ...base,
         ...parsed,
         version: SAVE_VERSION,
         playerId: parsed.playerId || userId,
-        playerName: typeof parsed.playerName === 'string' && parsed.playerName.trim() ? parsed.playerName : base.playerName,
+        playerName:
+          typeof parsed.playerName === 'string' && parsed.playerName.trim()
+            ? parsed.playerName
+            : base.playerName,
+        uncollectedBto:
+          typeof parsed.uncollectedBto === 'number' && Number.isFinite(parsed.uncollectedBto)
+            ? parsed.uncollectedBto
+            : 0,
         usd: typeof parsed.usd === 'number' && Number.isFinite(parsed.usd) ? parsed.usd : base.usd,
         electricityBillUsd:
           typeof parsed.electricityBillUsd === 'number' && Number.isFinite(parsed.electricityBillUsd)
@@ -38,11 +59,13 @@ export class LocalStoragePersistenceService implements IPersistenceService {
             ? parsed.overdueBillUsd
             : 0,
         billingCycleElapsedSec:
-          typeof parsed.billingCycleElapsedSec === 'number' && Number.isFinite(parsed.billingCycleElapsedSec)
+          typeof parsed.billingCycleElapsedSec === 'number' &&
+          Number.isFinite(parsed.billingCycleElapsedSec)
             ? parsed.billingCycleElapsedSec
             : 0,
         totalGameDaysElapsed:
-          typeof parsed.totalGameDaysElapsed === 'number' && Number.isFinite(parsed.totalGameDaysElapsed)
+          typeof parsed.totalGameDaysElapsed === 'number' &&
+          Number.isFinite(parsed.totalGameDaysElapsed)
             ? parsed.totalGameDaysElapsed
             : 0,
         tradingScore:
@@ -51,14 +74,29 @@ export class LocalStoragePersistenceService implements IPersistenceService {
             : 0,
         isPowerCut: Boolean(parsed.isPowerCut),
         adsRemoved: Boolean(parsed.adsRemoved),
+        autoPayPowerUnlocked: Boolean(parsed.autoPayPowerUnlocked),
+        autoPayPowerEnabled: Boolean(parsed.autoPayPowerEnabled),
+        offlineHoursLevel:
+          typeof parsed.offlineHoursLevel === 'number' && Number.isFinite(parsed.offlineHoursLevel)
+            ? Math.max(0, Math.floor(parsed.offlineHoursLevel))
+            : 0,
+        harvestBoostUntil:
+          typeof parsed.harvestBoostUntil === 'number' ? parsed.harvestBoostUntil : 0,
+        energyBoostUntil:
+          typeof parsed.energyBoostUntil === 'number' ? parsed.energyBoostUntil : 0,
         ownedHardware: { ...base.ownedHardware, ...(parsed.ownedHardware ?? {}) },
         brokenHardware: { ...(parsed.brokenHardware ?? {}) },
         thermalStress: { ...(parsed.thermalStress ?? {}) },
         activeRepairs: Array.isArray(parsed.activeRepairs) ? parsed.activeRepairs : [],
         hardwareUpgrades: { ...(parsed.hardwareUpgrades ?? {}) },
         ownedCooling: { ...(parsed.ownedCooling ?? {}) },
-        ownedSites: { ...(parsed.ownedSites ?? {}) },
-        rentedSites: Array.isArray(parsed.rentedSites) ? parsed.rentedSites : [],
+        ownedProperties: Array.isArray(parsed.ownedProperties) ? parsed.ownedProperties : [],
+        rentedProperties: Array.isArray(parsed.rentedProperties) ? parsed.rentedProperties : [],
+        p2pListings:
+          Array.isArray(parsed.p2pListings) && parsed.p2pListings.length > 0
+            ? parsed.p2pListings
+            : generateInitialP2PListings(),
+        dailyGoals: validDailyGoals,
         activeStakes: Array.isArray(parsed.activeStakes) ? parsed.activeStakes : [],
         openPositions: Array.isArray(parsed.openPositions) ? parsed.openPositions : [],
         ownedSkins: Array.isArray(parsed.ownedSkins) ? parsed.ownedSkins : [],

@@ -1,9 +1,12 @@
 import type {
   CoolingItemDef,
   CosmeticDef,
-  FarmSiteDef,
+  DailyGoalsState,
   HardwareItemDef,
   IapPackageDef,
+  MapZoneDef,
+  P2PPropertyListing,
+  PropertyDef,
   RoomSkinDef,
   RoomTierDef,
   StakingPoolDef,
@@ -22,9 +25,16 @@ export const BASE_SITE_MACHINE_SLOTS = 10;
 export const MAX_MACHINES_PER_TYPE_PER_SITE = 10;
 export const MAX_BIOS_UPGRADES_PER_TYPE = 10;
 
+/** Offline mining base cap (2h) + tiered +1h Google Play Billing upgrades up to 24h */
+export const BASE_OFFLINE_HOURS = 2;
+export const MAX_OFFLINE_HOURS_LEVEL = 22; // 2h + 22h = 24h max
+
 export const AMBIENT_TEMP_C = 28;
 export const OVERHEAT_THRESHOLD_C = 80;
 export const MAX_TEMP_C = 100;
+
+/** Interstitial ad cooldown when switching between Map <-> Market tabs (3 minutes) */
+export const MAP_MARKET_INTERSTITIAL_COOLDOWN_MS = 180_000;
 
 export const ROOM_TIERS: RoomTierDef[] = [
   {
@@ -62,47 +72,263 @@ export const ROOM_TIERS: RoomTierDef[] = [
 ];
 
 /**
- * Extra mining locations players can BUY (permanent) or RENT (30 game days)
- * once they fill their current farm capacity (10 machines per location).
+ * 4 Interactive Real-Estate Map Zones with distinct pros, cons, and level unlocks.
  */
-export const FARM_SITES_CATALOG: FarmSiteDef[] = [
+export const MAP_ZONES_CATALOG: MapZoneDef[] = [
   {
-    id: 'site_garage_box',
-    name: 'Cochera Eléctrica',
-    description: 'Suma +10 espacios de máquinas y +10 cupo por tipo. Ideal como segunda sede.',
-    extraMachineSlots: 10,
-    buyCostUsd: 1800,
-    rentCostUsd: 380,
+    id: 'suburbio_inicial',
+    name: 'Suburbio Inicial',
+    shortName: 'SUBURBIO',
     unlockLevel: 1,
+    pinX: 25,
+    pinY: 75,
+    accentColor: '#24f58c',
+    pros: ['Propiedades accesibles para empezar', 'Sin penalización de calor ni tarifa'],
+    contras: ['Capacidad moderada por inmueble', 'Sin bonificación de hashrate'],
+    heatMultiplier: 1.0,
+    powerCostMultiplier: 1.0,
+    hashMultiplier: 1.0,
   },
   {
-    id: 'site_industrial_loft',
-    name: 'Galpón Industrial',
-    description: 'Suma +10 espacios de máquinas con tablero trifásico para rigs pesados.',
-    extraMachineSlots: 10,
-    buyCostUsd: 14500,
-    rentCostUsd: 2900,
+    id: 'valle_frio',
+    name: 'Valle Frío',
+    shortName: 'VALLE FRÍO',
     unlockLevel: 5,
+    pinX: 24,
+    pinY: 30,
+    accentColor: '#99f6ff',
+    pros: ['Clima helado natural (-28% calor en rigs)', 'Menor riesgo de rotura térmica'],
+    contras: ['Tarifa eléctrica +12% por zona serrana', 'Inmuebles más caros que el suburbio'],
+    heatMultiplier: 0.72,
+    powerCostMultiplier: 1.12,
+    hashMultiplier: 1.0,
   },
   {
-    id: 'site_datacenter_hall',
-    name: 'Nave Data Center',
-    description: 'Suma +10 espacios de máquinas de grado corporativo para clusters ASIC.',
-    extraMachineSlots: 10,
-    buyCostUsd: 95000,
-    rentCostUsd: 18500,
+    id: 'parque_industrial',
+    name: 'Parque Industrial',
+    shortName: 'INDUSTRIAL',
     unlockLevel: 10,
+    pinX: 74,
+    pinY: 73,
+    accentColor: '#f5aa14',
+    pros: ['Energía industrial subsidiada (-28% luz)', 'Grandes depósitos de alta capacidad'],
+    contras: ['Ambiente caluroso (+16% calor en rigs)', 'Exige buena refrigeración instalada'],
+    heatMultiplier: 1.16,
+    powerCostMultiplier: 0.72,
+    hashMultiplier: 1.02,
   },
   {
-    id: 'site_cryo_bunker',
-    name: 'Búnker Criogénico',
-    description: 'Suma +10 espacios de alta densidad preparados para núcleos Cryo-Quantum.',
-    extraMachineSlots: 10,
-    buyCostUsd: 620000,
-    rentCostUsd: 115000,
+    id: 'distrito_central',
+    name: 'Distrito Central',
+    shortName: 'CENTRAL',
     unlockLevel: 15,
+    pinX: 74,
+    pinY: 28,
+    accentColor: '#ff33c4',
+    pros: ['Fibra óptica directa (+15% Hashrate global)', 'Altísima renta al alquilar a jugadores'],
+    contras: ['Tarifa eléctrica premium (+22% luz)', 'Inversión inmobiliaria muy alta'],
+    heatMultiplier: 1.04,
+    powerCostMultiplier: 1.22,
+    hashMultiplier: 1.15,
   },
 ];
+
+/**
+ * Houses, shops/locales, and warehouses across the 4 zones.
+ */
+export const PROPERTIES_CATALOG: PropertyDef[] = [
+  {
+    id: 'prop_casa_suburbio',
+    zoneId: 'suburbio_inicial',
+    kind: 'casa',
+    name: 'Casa Suburbana',
+    description: 'Vivienda con garage adaptado para tus primeros rigs adicionales.',
+    extraMachineSlots: 6,
+    buyCostUsd: 750,
+    rentCostUsd: 160,
+    p2pDailyRentIncomeUsd: 14,
+  },
+  {
+    id: 'prop_deposito_suburbio',
+    zoneId: 'suburbio_inicial',
+    kind: 'deposito',
+    name: 'Depósito Barrial',
+    description: 'Galpón chico con tablero reforzado para expandir la granja inicial.',
+    extraMachineSlots: 10,
+    buyCostUsd: 1850,
+    rentCostUsd: 380,
+    p2pDailyRentIncomeUsd: 32,
+  },
+  {
+    id: 'prop_casa_alpina',
+    zoneId: 'valle_frio',
+    kind: 'casa',
+    name: 'Casa Alpina Térmica',
+    description: 'Construcción de montaña con ventilación natural bajo cero.',
+    extraMachineSlots: 10,
+    buyCostUsd: 6800,
+    rentCostUsd: 1350,
+    p2pDailyRentIncomeUsd: 115,
+  },
+  {
+    id: 'prop_deposito_frio',
+    zoneId: 'valle_frio',
+    kind: 'deposito',
+    name: 'Depósito Criogénico',
+    description: 'Bodega fría ideal para racks overclockeados sin sufrir calor.',
+    extraMachineSlots: 14,
+    buyCostUsd: 15500,
+    rentCostUsd: 2950,
+    p2pDailyRentIncomeUsd: 260,
+  },
+  {
+    id: 'prop_local_industrial',
+    zoneId: 'parque_industrial',
+    kind: 'local',
+    name: 'Local Eléctrico 380V',
+    description: 'Local técnico con medidor industrial y tarifa reducida.',
+    extraMachineSlots: 14,
+    buyCostUsd: 38000,
+    rentCostUsd: 7200,
+    p2pDailyRentIncomeUsd: 620,
+  },
+  {
+    id: 'prop_nave_industrial',
+    zoneId: 'parque_industrial',
+    kind: 'deposito',
+    name: 'Nave Logística Minera',
+    description: 'Gran depósito industrial para clústers ASIC con luz barata.',
+    extraMachineSlots: 20,
+    buyCostUsd: 92000,
+    rentCostUsd: 17500,
+    p2pDailyRentIncomeUsd: 1450,
+  },
+  {
+    id: 'prop_local_central',
+    zoneId: 'distrito_central',
+    kind: 'local',
+    name: 'Local Tech Fibra 10G',
+    description: 'Oficina tecnológica en el centro con latencia cero.',
+    extraMachineSlots: 18,
+    buyCostUsd: 225000,
+    rentCostUsd: 41000,
+    p2pDailyRentIncomeUsd: 3400,
+  },
+  {
+    id: 'prop_torre_central',
+    zoneId: 'distrito_central',
+    kind: 'deposito',
+    name: 'Torre Data Center',
+    description: 'Piso completo en rascacielos neón para megagranjas TH/s.',
+    extraMachineSlots: 24,
+    buyCostUsd: 610000,
+    rentCostUsd: 110000,
+    p2pDailyRentIncomeUsd: 8900,
+  },
+];
+
+export const P2P_TRADER_NAMES = [
+  'CyberGaucho',
+  'NeonWhale_AR',
+  'RigMaster_BA',
+  'CryoMiner99',
+  'HODL_Lucia',
+  'Overclock_Fede',
+  'PixelHash_0x',
+];
+
+export function generateInitialP2PListings(): P2PPropertyListing[] {
+  return [
+    {
+      id: 'p2p_1',
+      defId: 'prop_casa_suburbio',
+      zoneId: 'suburbio_inicial',
+      sellerName: 'HODL_Lucia',
+      listingType: 'buy',
+      priceUsd: 660,
+      discountPct: 12,
+    },
+    {
+      id: 'p2p_2',
+      defId: 'prop_deposito_suburbio',
+      zoneId: 'suburbio_inicial',
+      sellerName: 'Overclock_Fede',
+      listingType: 'rent',
+      priceUsd: 330,
+      discountPct: 13,
+    },
+    {
+      id: 'p2p_3',
+      defId: 'prop_casa_alpina',
+      zoneId: 'valle_frio',
+      sellerName: 'CryoMiner99',
+      listingType: 'buy',
+      priceUsd: 5980,
+      discountPct: 12,
+    },
+    {
+      id: 'p2p_4',
+      defId: 'prop_local_industrial',
+      zoneId: 'parque_industrial',
+      sellerName: 'RigMaster_BA',
+      listingType: 'rent',
+      priceUsd: 6200,
+      discountPct: 14,
+    },
+    {
+      id: 'p2p_5',
+      defId: 'prop_local_central',
+      zoneId: 'distrito_central',
+      sellerName: 'NeonWhale_AR',
+      listingType: 'buy',
+      priceUsd: 198000,
+      discountPct: 12,
+    },
+  ];
+}
+
+export function getTodayDateKey(nowMs: number = Date.now()): string {
+  const d = new Date(nowMs);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function createDailyGoalsForDate(dateKey: string = getTodayDateKey()): DailyGoalsState {
+  return {
+    dateKey,
+    goals: [
+      {
+        id: 'harvest_bto',
+        title: 'Cosechar 10 BTO en Granja',
+        target: 10,
+        progress: 0,
+        rewardUsd: 45,
+        rewardXp: 55,
+        rewardGems: 5,
+        claimed: false,
+      },
+      {
+        id: 'trade_ops',
+        title: 'Realizar 2 operaciones en Mercado',
+        target: 2,
+        progress: 0,
+        rewardUsd: 65,
+        rewardXp: 70,
+        rewardGems: 8,
+        claimed: false,
+      },
+      {
+        id: 'upgrade_infra',
+        title: 'Comprar/mejorar 1 equipo o inmueble',
+        target: 1,
+        progress: 0,
+        rewardUsd: 90,
+        rewardXp: 95,
+        rewardGems: 10,
+        claimed: false,
+      },
+    ],
+  };
+}
 
 export const ROOM_SKINS_CATALOG: RoomSkinDef[] = [
   {
@@ -342,19 +568,63 @@ export const STAKING_POOLS: StakingPoolDef[] = [
   },
 ];
 
+/**
+ * 3 Core Google Play Billing Real-Money Upgrades requested in Shop Tab:
+ * (a) Remove Forced Ads Pass ($0.50 USD) — keeps optional rewarded videos!
+ * (b) Automatic Electricity Bill Debit ($1.99 USD) — pays power automatically from virtual USD
+ * (c) Tiered +1h Offline Mining Upgrade — progressively higher USD price per level
+ */
 export const REMOVE_ADS_PACKAGE: IapPackageDef = {
   sku: 'bitogranja_remove_ads_050',
   kind: 'remove_ads',
-  name: 'Eliminar Publicidad',
-  description: 'Quita todos los banners y anuncios intersticiales para siempre + Cryo sin espera.',
+  name: 'Pase Sin Publicidad Forzada',
+  description:
+    'Elimina para siempre el banner inferior y los intersticiales entre Mapa y Mercado. Los videos con recompensa siguen disponibles como opción.',
   priceUsd: 0.5,
   priceLabel: '$0.50 USD',
   rewardUsd: 0,
   rewardGems: 25,
   rewardCryoCharges: 0,
   removesAds: true,
-  badge: 'OFERTA $0.50',
+  badge: 'PAGO ÚNICO',
 };
+
+export const AUTOPAY_POWER_PACKAGE: IapPackageDef = {
+  sku: 'bitogranja_autopay_power_199',
+  kind: 'autopay_power',
+  name: 'Débito Automático de Luz',
+  description:
+    'Paga automáticamente tu factura eléctrica y reconecta usando USD virtual apenas haya saldo, evitando cortes de suministro.',
+  priceUsd: 1.99,
+  priceLabel: '$1.99 USD',
+  rewardUsd: 0,
+  rewardGems: 40,
+  rewardCryoCharges: 0,
+  unlocksAutoPay: true,
+  badge: 'AUTOMATIZACIÓN',
+};
+
+export function getOfflineUpgradePackage(currentLevel: number): IapPackageDef {
+  const clamped = Math.min(MAX_OFFLINE_HOURS_LEVEL - 1, Math.max(0, currentLevel));
+  // Progressively higher cost per +1h level: $0.99, $1.49, $2.29, $3.29, $4.49, $5.99...
+  const rawPrice = 0.99 + clamped * 0.55 + clamped * clamped * 0.16;
+  const priceUsd = Math.round(rawPrice * 100) / 100;
+  const nextHours = BASE_OFFLINE_HOURS + clamped + 1;
+
+  return {
+    sku: `bitogranja_offline_hour_lvl_${clamped + 1}`,
+    kind: 'offline_hour',
+    name: `+1 Hora Minado Offline (Nv.${clamped + 1})`,
+    description: `Extiende el límite de recolección offline de ${nextHours - 1}h a ${nextHours}h acumulables.`,
+    priceUsd,
+    priceLabel: `$${priceUsd.toFixed(2)} USD`,
+    rewardUsd: 0,
+    rewardGems: 15,
+    rewardCryoCharges: 0,
+    addsOfflineHours: 1,
+    badge: `→ ${nextHours}H OFFLINE`,
+  };
+}
 
 export const GEM_MINI_PACKAGES: IapPackageDef[] = [
   {
@@ -406,60 +676,10 @@ export const GEM_MINI_PACKAGES: IapPackageDef[] = [
   },
 ];
 
-export const IAP_PACKAGES: IapPackageDef[] = [
-  {
-    sku: 'bitogranja_starter_099',
-    kind: 'capital',
-    name: 'Bolsa Inicial USD',
-    description: 'Capital rápido en dólares + 2 cargas de enfriamiento criogénico.',
-    priceUsd: 0.99,
-    priceLabel: '$0.99 USD',
-    rewardUsd: 400,
-    rewardGems: 50,
-    rewardCryoCharges: 2,
-    badge: 'INICIO',
-  },
-  {
-    sku: 'bitogranja_pro_499',
-    kind: 'capital',
-    name: 'Pack Minero Pro',
-    description: 'Capital sólido en USD para ampliar racks, luz y cosméticos.',
-    priceUsd: 4.99,
-    priceLabel: '$4.99 USD',
-    rewardUsd: 3200,
-    rewardGems: 220,
-    rewardCryoCharges: 5,
-    badge: 'POPULAR',
-  },
-  {
-    sku: 'bitogranja_farm_999',
-    kind: 'capital',
-    name: 'Cofre Granja Industrial',
-    description: 'Inyección de capital industrial + gemas cosméticas y cargas Cryo.',
-    priceUsd: 9.99,
-    priceLabel: '$9.99 USD',
-    rewardUsd: 16000,
-    rewardGems: 520,
-    rewardCryoCharges: 12,
-  },
-  {
-    sku: 'bitogranja_vault_1999',
-    kind: 'capital',
-    name: 'Bóveda Satoshi 16-Bit',
-    description: 'El paquete definitivo de Bitogranja para coleccionistas.',
-    priceUsd: 19.99,
-    priceLabel: '$19.99 USD',
-    rewardUsd: 75000,
-    rewardGems: 1200,
-    rewardCryoCharges: 30,
-    badge: 'MEJOR VALOR',
-  },
-];
-
-export const ALL_IAP_PRODUCTS: IapPackageDef[] = [
+export const ALL_STATIC_IAP_PRODUCTS: IapPackageDef[] = [
   REMOVE_ADS_PACKAGE,
+  AUTOPAY_POWER_PACKAGE,
   ...GEM_MINI_PACKAGES,
-  ...IAP_PACKAGES,
 ];
 
 export const COSMETICS_CATALOG: CosmeticDef[] = [

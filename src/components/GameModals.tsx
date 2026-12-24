@@ -26,7 +26,8 @@ export const OfflineModal: React.FC<OfflineModalProps> = ({ summary, onClaim }) 
         />
         <h2 className="font-pixel-title text-xs text-[#ffe45e]">¡MINADO OFFLINE!</h2>
         <p className="mt-1.5 font-pixel-ui text-[10px] text-[#8da3cc]">
-          Tus rigs trabajaron mientras estuviste ausente ({formatDuration(summary.elapsedSeconds)}).
+          Tus rigs trabajaron mientras estuviste ausente ({formatDuration(summary.elapsedSeconds)} ·
+          tope actual {summary.cappedHours}h).
         </p>
 
         <div className="my-3 border-2 border-[#243359] bg-[#080c1a] p-3 space-y-1">
@@ -129,6 +130,20 @@ export const SystemInfoModal: React.FC<SystemInfoModalProps> = ({
             <div className="flex justify-between">
               <span className="text-[#8da3cc]">Consumo Eléctrico:</span>
               <span className="text-[#ffe45e]">{formatWatts(metrics.totalPowerWatts)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#8da3cc]">Débito Auto Luz:</span>
+              <span className={state.autoPayPowerUnlocked && state.autoPayPowerEnabled ? 'text-[#24f58c]' : 'text-[#8da3cc]'}>
+                {state.autoPayPowerUnlocked
+                  ? state.autoPayPowerEnabled
+                    ? 'ACTIVO (USD virtual)'
+                    : 'PAUSADO'
+                  : 'NO ACTIVADO'}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#8da3cc]">Tope Minado Offline:</span>
+              <span className="text-[#12d6f5]">{metrics.offlineHoursCap} horas</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#8da3cc]">Total Luz Pagada:</span>

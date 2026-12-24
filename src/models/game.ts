@@ -6,7 +6,17 @@ export type RigSpriteKey =
   | 'rig_asic_cluster'
   | 'rig_quantum_cryo';
 
+export type MainNavTab = 'farm' | 'map' | 'market' | 'shop';
+
 export type RoomTierId = 'gamer_room' | 'tech_garage' | 'mining_warehouse' | 'cryo_datacenter';
+
+export type MapZoneId =
+  | 'suburbio_inicial'
+  | 'valle_frio'
+  | 'parque_industrial'
+  | 'distrito_central';
+
+export type PropertyKind = 'casa' | 'local' | 'deposito';
 
 export type MarketRegime = 'BULL' | 'MOON' | 'NEUTRAL' | 'BEAR' | 'CRASH';
 
@@ -14,6 +24,8 @@ export type PositionSide = 'LONG' | 'SHORT';
 export type LeverageOption = 2 | 5 | 10 | 20;
 
 export type LeaderboardCategory = 'points' | 'usd' | 'bto' | 'level';
+
+export type RewardedAdKind = 'cool' | 'harvest_boost' | 'extra_energy';
 
 export interface LeaderboardEntry {
   uid: string;
@@ -44,22 +56,78 @@ export interface RepairJob {
   costUsd: number;
 }
 
-export interface FarmSiteDef {
+export interface MapZoneDef {
+  id: MapZoneId;
+  name: string;
+  shortName: string;
+  unlockLevel: number;
+  pinX: number; // % left on city_map.png
+  pinY: number; // % top on city_map.png
+  accentColor: string;
+  pros: string[];
+  contras: string[];
+  /** Modifiers applied when player operates properties in this zone */
+  heatMultiplier: number; // < 1 cooler, > 1 hotter
+  powerCostMultiplier: number; // < 1 cheaper electricity, > 1 costlier
+  hashMultiplier: number; // > 1 bonus fiber hash speed
+}
+
+export interface PropertyDef {
   id: string;
+  zoneId: MapZoneId;
+  kind: PropertyKind;
   name: string;
   description: string;
   extraMachineSlots: number;
   buyCostUsd: number;
-  rentCostUsd: number; // Monthly (30 game days) rent in USD
-  unlockLevel: number;
+  rentCostUsd: number; // 30-day monthly rent
+  p2pDailyRentIncomeUsd: number; // Income per game day if rented out to another player
 }
 
-export interface ActiveSiteRental {
+export interface OwnedProperty {
   id: string;
-  siteDefId: string;
+  defId: string;
+  zoneId: MapZoneId;
+  acquiredAt: number;
+  /** 'mining' expands your own farm; 'rented_out' earns daily USD rent from another player */
+  usage: 'mining' | 'rented_out';
+  tenantName?: string;
+}
+
+export interface ActivePropertyRental {
+  id: string;
+  defId: string;
+  zoneId: MapZoneId;
+  landlordName: string;
   startedAt: number;
-  daysRemaining: number; // Counts down 30 -> 0 (1 min = 1 day)
+  daysRemaining: number;
   monthlyRentUsd: number;
+}
+
+export interface P2PPropertyListing {
+  id: string;
+  defId: string;
+  zoneId: MapZoneId;
+  sellerName: string;
+  listingType: 'buy' | 'rent';
+  priceUsd: number; // Discounted or market P2P price
+  discountPct: number;
+}
+
+export interface DailyGoalItem {
+  id: 'harvest_bto' | 'trade_ops' | 'upgrade_infra';
+  title: string;
+  target: number;
+  progress: number;
+  rewardUsd: number;
+  rewardXp: number;
+  rewardGems: number;
+  claimed: boolean;
+}
+
+export interface DailyGoalsState {
+  dateKey: string; // YYYY-MM-DD
+  goals: DailyGoalItem[];
 }
 
 export interface MarketState {
@@ -142,7 +210,7 @@ export interface ActiveStake {
   unlocksAt: number;
 }
 
-export type IapProductKind = 'remove_ads' | 'gems' | 'capital';
+export type IapProductKind = 'remove_ads' | 'autopay_power' | 'offline_hour' | 'gems' | 'capital';
 
 export interface IapPackageDef {
   sku: string;
@@ -155,6 +223,8 @@ export interface IapPackageDef {
   rewardGems: number;
   rewardCryoCharges: number;
   removesAds?: boolean;
+  unlocksAutoPay?: boolean;
+  addsOfflineHours?: number;
   badge?: string;
 }
 
@@ -173,39 +243,44 @@ export interface GameState {
   playerId: string;
   playerName: string;
   bitocoins: number;
+  /** Newly mined BTO ready to be harvested with particle effects in the Farm tab */
+  uncollectedBto: number;
   usd: number;
   totalBitocoinsEarned: number;
   totalUsdEarned: number;
   totalPowerPaidUsd: number;
-  /** Accumulated electricity consumption during current 30-day billing cycle */
   electricityBillUsd: number;
-  /** Unpaid overdue electricity bill from a past 30-day cycle (causes power cut until paid) */
   overdueBillUsd: number;
-  /** Seconds elapsed inside current 30-day billing cycle (60s = 1 game day, 1800s = 30 days) */
   billingCycleElapsedSec: number;
   totalGameDaysElapsed: number;
   isPowerCut: boolean;
+  /** Option A IAP: removes forced banner & interstitial ads (keeps optional rewarded videos!) */
   adsRemoved: boolean;
+  /** Option B IAP: unlocks automatic electricity bill debit using virtual USD */
+  autoPayPowerUnlocked: boolean;
+  autoPayPowerEnabled: boolean;
+  /** Option C IAP: tiered +1h offline mining cap upgrades (base 2h + offlineHoursLevel) */
+  offlineHoursLevel: number;
+  /** Optional rewarded video temporary boosts (timestamps in ms) */
+  harvestBoostUntil: number;
+  energyBoostUntil: number;
   neonGems: number;
   cryoCharges: number;
   xp: number;
   level: number;
-  /** Cumulative trading performance points (increases on winning trades, decreases on losses/liquidations) */
   tradingScore: number;
   temperature: number;
   ownedHardware: Record<string, number>;
-  /** Broken units per hardwareId (broken machines do not mine until repaired) */
   brokenHardware: Record<string, number>;
-  /** Cumulative overheat exposure stress per hardwareId (increases break chance on repeated overheating) */
   thermalStress: Record<string, number>;
-  /** Active timed repair jobs */
   activeRepairs: RepairJob[];
   hardwareUpgrades: Record<string, number>;
   ownedCooling: Record<string, number>;
-  /** Permanently purchased extra farm sites (siteDefId -> quantity owned) */
-  ownedSites: Record<string, number>;
-  /** Active 30-day rented farm sites */
-  rentedSites: ActiveSiteRental[];
+  /** Real estate portfolio across the 4 map zones */
+  ownedProperties: OwnedProperty[];
+  rentedProperties: ActivePropertyRental[];
+  p2pListings: P2PPropertyListing[];
+  dailyGoals: DailyGoalsState;
   activeStakes: ActiveStake[];
   openPositions: LeveragedPosition[];
   ownedSkins: string[];
@@ -222,6 +297,11 @@ export interface GameMetrics {
   rawHashrateMhs: number;
   effectiveHashrateMhs: number;
   stakingHashMultiplier: number;
+  zoneHashMultiplier: number;
+  zoneHeatMultiplier: number;
+  zonePowerCostMultiplier: number;
+  harvestBoostActive: boolean;
+  energyBoostActive: boolean;
   thermalEfficiency: number;
   isOverheating: boolean;
   isPowerCut: boolean;
@@ -230,25 +310,17 @@ export interface GameMetrics {
   netProfitUsdPerSec: number;
   totalPowerWatts: number;
   electricityCostPerSecUsd: number;
-  /** Current day in 30-day billing cycle (1..30) */
   billingDay: number;
-  /** Progress inside current day (0..1) */
   dayProgress: number;
-  /** Progress inside 30-day month (0..1) */
   monthProgress: number;
-  /** Total machines currently installed across all hardware types */
   totalMachinesOwned: number;
-  /** Total broken machines waiting for repair or currently repairing */
   totalBrokenMachines: number;
-  /** Active farm sites count (1 base room + ownedSites + active rentedSites) */
   activeSitesCount: number;
-  /** Maximum total machine slots across all active sites */
   maxTotalMachineSlots: number;
-  /** Maximum units allowed per hardware type (10 per active site) */
   maxUnitsPerHardwareType: number;
-  /** Projected monthly rent across active rented sites */
   monthlyRentDueUsd: number;
-  /** Combined Leaderboard Points (USD + BTO + Level + Trading Score) */
+  dailyP2PRentIncomeUsd: number;
+  offlineHoursCap: number;
   leaderboardPoints: number;
   heatGenerationPerSec: number;
   coolingPowerPerSec: number;
@@ -257,10 +329,12 @@ export interface GameMetrics {
   nextLevelXp: number;
   currentLevelXpStart: number;
   levelProgress: number;
+  nextUnlockLabel: string;
 }
 
 export interface OfflineEarningsSummary {
   elapsedSeconds: number;
+  cappedHours: number;
   earnedBitocoins: number;
   electricityAccruedUsd: number;
   hashesComputedMhs: number;

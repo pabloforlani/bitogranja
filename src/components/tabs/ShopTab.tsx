@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import {
   AUTOPAY_POWER_PACKAGE,
+  AUTOPAY_POWER_VIRTUAL_USD_COST,
   COSMETICS_CATALOG,
-  GEM_MINI_PACKAGES,
   getOfflineUpgradePackage,
   MAX_OFFLINE_HOURS_LEVEL,
   REMOVE_ADS_PACKAGE,
   ROOM_SKINS_CATALOG,
+  USD_VIRTUAL_PACKAGES,
 } from '../../data/catalog';
+import { getOfflineHourVirtualUsdCost } from '../../engine/miningEngine';
 import type { GameMetrics, GameState } from '../../models/game';
 import { formatUsd } from '../../utils/format';
 
@@ -17,8 +19,11 @@ interface ShopTabProps {
   purchasingSku: string | null;
   onPurchaseIap: (sku: string) => void;
   onToggleAutoPayPower: () => void;
+  onUnlockAutoPayWithUsd: () => void;
+  onUpgradeOfflineWithUsd: () => void;
   onBuyOrEquipSkin: (skinId: string | null) => void;
-  onBuyOrToggleCosmetic: (id: string, payWith: 'gems' | 'usd') => void;
+  onBuyOrToggleCosmetic: (id: string) => void;
+  onOpenInvestorRanking: () => void;
 }
 
 export const ShopTab: React.FC<ShopTabProps> = ({
@@ -27,35 +32,45 @@ export const ShopTab: React.FC<ShopTabProps> = ({
   purchasingSku,
   onPurchaseIap,
   onToggleAutoPayPower,
+  onUnlockAutoPayWithUsd,
+  onUpgradeOfflineWithUsd,
   onBuyOrEquipSkin,
   onBuyOrToggleCosmetic,
+  onOpenInvestorRanking,
 }) => {
   const [section, setSection] = useState<'billing' | 'skins' | 'cosmetics'>('billing');
 
   const offlineAtMax = state.offlineHoursLevel >= MAX_OFFLINE_HOURS_LEVEL;
   const nextOfflinePkg = getOfflineUpgradePackage(state.offlineHoursLevel);
+  const nextOfflineVirtualUsd = getOfflineHourVirtualUsdCost(state.offlineHoursLevel);
 
   return (
     <div id="tab-view-shop" className="flex flex-1 flex-col overflow-hidden bg-[#070a16]">
-      {/* Shop Header */}
-      <div className="border-b-2 border-[#2c3e6b] bg-[#141009] px-3 py-2.5">
-        <div className="flex items-center justify-between">
-          <div>
+      {/* Shop Header with Virtual USD Balance & Top Inversores Trophy */}
+      <div className="border-b-2 border-[#2c3e6b] bg-[#141009] px-3 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
             <h2 className="font-pixel-title text-[10px] text-[#ffe45e]">
-              TIENDA · GOOGLE PLAY BILLING
+              TIENDA · DÓLAR VIRTUAL & BILLING
             </h2>
-            <p className="mt-0.5 font-pixel-ui text-[8px] text-[#d9c79e]">
-              Mejoras permanentes en USD real, Gemas Neón y Skins temáticas
+            <p className="mt-0.5 truncate font-pixel-ui text-[8px] text-[#d9c79e]">
+              Nivel de Inversor: {metrics.investorTier.name} · Aportes validados
             </p>
           </div>
-          <span className="flex items-center gap-1 border border-[#12d6f5]/50 bg-[#081524] px-2 py-1 font-pixel-ui text-[9px] text-[#99f6ff]">
-            <img src="./assets/icons/shop_gem.png" alt="" className="pixelated h-3.5 w-3.5" />
-            {state.neonGems}
-          </span>
+
+          <button
+            id="shop-investor-trophy-btn"
+            type="button"
+            onClick={onOpenInvestorRanking}
+            className="pixel-btn flex shrink-0 items-center gap-1.5 border-[#ffe45e] bg-[#29200a] px-2 py-1.5 hover:bg-[#3d2f0e]"
+          >
+            <img src="./assets/icons/investor_trophy.png" alt="" className="pixelated h-4 w-4" />
+            <span className="font-pixel-title text-[7px] text-[#ffe45e]">TOP INV.</span>
+          </button>
         </div>
       </div>
 
-      {/* Sub-tabs: Play Billing (3 Core Options + Gems) | Skins | Decorar */}
+      {/* Sub-tabs: Play Billing & Virtual USD | Skins (USD) | Decorar (USD) */}
       <div className="grid grid-cols-3 border-b-2 border-[#243052] bg-[#080c1a]">
         <button
           id="shop-subtab-billing"
@@ -67,7 +82,7 @@ export const ShopTab: React.FC<ShopTabProps> = ({
               : 'text-[#8da3cc]'
           }`}
         >
-          PLAY BILLING
+          MEJORAS & USD
         </button>
         <button
           id="shop-subtab-skins"
@@ -79,7 +94,7 @@ export const ShopTab: React.FC<ShopTabProps> = ({
               : 'text-[#8da3cc]'
           }`}
         >
-          SKINS (GEM)
+          SKINS (USD)
         </button>
         <button
           id="shop-subtab-cosmetics"
@@ -101,23 +116,19 @@ export const ShopTab: React.FC<ShopTabProps> = ({
           <>
             {/* OPTION A: REMOVE FORCED ADS PASS */}
             <div className="border-2 border-[#f5aa14] bg-[#1a1307] p-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="inline-block bg-[#f5aa14] px-1.5 py-0.5 font-pixel-title text-[7px] text-[#060812]">
-                    A · SIN PUBLICIDAD FORZADA
-                  </span>
-                  <h3 className="mt-1.5 font-pixel-title text-[10px] text-[#ffe45e]">
-                    {REMOVE_ADS_PACKAGE.name}
-                  </h3>
-                  <p className="mt-1 font-pixel-ui text-[8px] leading-relaxed text-[#d9c79e]">
-                    {REMOVE_ADS_PACKAGE.description}
-                  </p>
-                </div>
-              </div>
+              <span className="inline-block bg-[#f5aa14] px-1.5 py-0.5 font-pixel-title text-[7px] text-[#060812]">
+                A · SIN PUBLICIDAD FORZADA
+              </span>
+              <h3 className="mt-1.5 font-pixel-title text-[10px] text-[#ffe45e]">
+                {REMOVE_ADS_PACKAGE.name}
+              </h3>
+              <p className="mt-1 font-pixel-ui text-[8px] leading-relaxed text-[#d9c79e]">
+                {REMOVE_ADS_PACKAGE.description}
+              </p>
 
               <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#4d3910] pt-2">
-                <span className="font-pixel-ui text-[8px] text-[#99f6ff]">
-                  Bonus: +{REMOVE_ADS_PACKAGE.rewardGems} Gemas · Videos opcionales activos
+                <span className="font-pixel-ui text-[8px] text-[#24f58c]">
+                  Bonus: +{formatUsd(REMOVE_ADS_PACKAGE.rewardUsd, 0)} USD virtuales
                 </span>
                 {state.adsRemoved ? (
                   <span className="bg-[#24f58c]/20 px-2.5 py-1 font-pixel-title text-[8px] text-[#24f58c]">
@@ -139,10 +150,10 @@ export const ShopTab: React.FC<ShopTabProps> = ({
               </div>
             </div>
 
-            {/* OPTION B: AUTOMATIC ELECTRICITY BILL DEBIT (VIRTUAL USD) */}
+            {/* OPTION B: AUTOMATIC ELECTRICITY BILL DEBIT (PLAY BILLING OR VIRTUAL USD) */}
             <div className="border-2 border-[#24f58c] bg-[#081c14] p-3">
               <span className="inline-block bg-[#24f58c] px-1.5 py-0.5 font-pixel-title text-[7px] text-[#060812]">
-                B · AUTOMATIZACIÓN DE LUZ
+                B · MANTENIMIENTO ELÉCTRICO AUTO
               </span>
               <h3 className="mt-1.5 font-pixel-title text-[10px] text-[#a8ffd4]">
                 {AUTOPAY_POWER_PACKAGE.name}
@@ -151,13 +162,13 @@ export const ShopTab: React.FC<ShopTabProps> = ({
                 {AUTOPAY_POWER_PACKAGE.description}
               </p>
 
-              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#1c4a35] pt-2">
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#1c4a35] pt-2">
                 <span className="font-pixel-ui text-[8px] text-[#99f6ff]">
                   {state.autoPayPowerUnlocked
                     ? state.autoPayPowerEnabled
-                      ? 'Estado: ACTIVO (usa USD virtual)'
+                      ? 'Estado: ACTIVO (Dólar Virtual)'
                       : 'Estado: PAUSADO'
-                    : `Incluye +${AUTOPAY_POWER_PACKAGE.rewardGems} Gemas`}
+                    : `Desbloquealo con Billing (+${formatUsd(AUTOPAY_POWER_PACKAGE.rewardUsd, 0)}) o Dólar Virtual`}
                 </span>
                 {state.autoPayPowerUnlocked ? (
                   <button
@@ -173,22 +184,33 @@ export const ShopTab: React.FC<ShopTabProps> = ({
                     {state.autoPayPowerEnabled ? 'ACTIVO (ON)' : 'APAGADO (OFF)'}
                   </button>
                 ) : (
-                  <button
-                    id="shop-buy-autopay"
-                    type="button"
-                    disabled={purchasingSku !== null}
-                    onClick={() => onPurchaseIap(AUTOPAY_POWER_PACKAGE.sku)}
-                    className="pixel-btn shrink-0 bg-[#24f58c] px-3 py-1.5 font-pixel-title text-[8px] text-[#060812]"
-                  >
-                    {purchasingSku === AUTOPAY_POWER_PACKAGE.sku
-                      ? 'PROCESANDO...'
-                      : AUTOPAY_POWER_PACKAGE.priceLabel}
-                  </button>
+                  <div className="flex w-full gap-1.5">
+                    <button
+                      id="shop-buy-autopay-virtual"
+                      type="button"
+                      disabled={state.usd < AUTOPAY_POWER_VIRTUAL_USD_COST}
+                      onClick={onUnlockAutoPayWithUsd}
+                      className="pixel-btn flex-1 bg-[#14593a] py-1.5 font-pixel-title text-[7px] text-[#a8ffd4]"
+                    >
+                      USD VIRTUAL · {formatUsd(AUTOPAY_POWER_VIRTUAL_USD_COST, 0)}
+                    </button>
+                    <button
+                      id="shop-buy-autopay"
+                      type="button"
+                      disabled={purchasingSku !== null}
+                      onClick={() => onPurchaseIap(AUTOPAY_POWER_PACKAGE.sku)}
+                      className="pixel-btn flex-1 bg-[#24f58c] py-1.5 font-pixel-title text-[7px] text-[#060812]"
+                    >
+                      {purchasingSku === AUTOPAY_POWER_PACKAGE.sku
+                        ? 'PROCESANDO...'
+                        : `BILLING · ${AUTOPAY_POWER_PACKAGE.priceLabel}`}
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
 
-            {/* OPTION C: TIERED +1H OFFLINE MINING UPGRADE */}
+            {/* OPTION C: TIERED +1H OFFLINE MINING UPGRADE (PLAY BILLING OR VIRTUAL USD) */}
             <div className="border-2 border-[#12d6f5] bg-[#071626] p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-block bg-[#12d6f5] px-1.5 py-0.5 font-pixel-title text-[7px] text-[#060812]">
@@ -205,10 +227,9 @@ export const ShopTab: React.FC<ShopTabProps> = ({
               <p className="mt-1 font-pixel-ui text-[8px] leading-relaxed text-[#cdeeff]">
                 {offlineAtMax
                   ? 'Alcanzaste el tope máximo de 24 horas continuas de recolección offline.'
-                  : `${nextOfflinePkg.description} Cada nivel suma +1h y sube progresivamente de precio.`}
+                  : `${nextOfflinePkg.description} Extendelo con Dólar Virtual o mediante aporte en Google Play Billing.`}
               </p>
 
-              {/* Progress bar 2h -> 24h */}
               <div className="mt-2 h-2 w-full border border-[#1a4361] bg-[#040a14]">
                 <div
                   className="h-full bg-[#12d6f5]"
@@ -216,55 +237,82 @@ export const ShopTab: React.FC<ShopTabProps> = ({
                 />
               </div>
 
-              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#1a4361] pt-2">
-                <span className="font-pixel-ui text-[8px] text-[#8da3cc]">
-                  Nivel mejora: {state.offlineHoursLevel}/{MAX_OFFLINE_HOURS_LEVEL}
-                </span>
-                {offlineAtMax ? (
-                  <span className="bg-[#12d6f5]/20 px-2.5 py-1 font-pixel-title text-[8px] text-[#12d6f5]">
-                    ✓ MÁXIMO
+              <div className="mt-2.5 border-t border-[#1a4361] pt-2">
+                <div className="mb-1.5 flex items-center justify-between font-pixel-ui text-[8px] text-[#8da3cc]">
+                  <span>
+                    Nivel mejora: {state.offlineHoursLevel}/{MAX_OFFLINE_HOURS_LEVEL}
                   </span>
-                ) : (
-                  <button
-                    id="shop-buy-offline-hour"
-                    type="button"
-                    disabled={purchasingSku !== null}
-                    onClick={() => onPurchaseIap(nextOfflinePkg.sku)}
-                    className="pixel-btn shrink-0 bg-[#12d6f5] px-3 py-1.5 font-pixel-title text-[8px] text-[#060812]"
-                  >
-                    {purchasingSku === nextOfflinePkg.sku
-                      ? 'PROCESANDO...'
-                      : `+1 HORA · ${nextOfflinePkg.priceLabel}`}
-                  </button>
+                  {offlineAtMax && (
+                    <span className="bg-[#12d6f5]/20 px-2 py-0.5 font-pixel-title text-[8px] text-[#12d6f5]">
+                      ✓ MÁXIMO
+                    </span>
+                  )}
+                </div>
+
+                {!offlineAtMax && (
+                  <div className="flex gap-1.5">
+                    <button
+                      id="shop-buy-offline-virtual"
+                      type="button"
+                      disabled={state.usd < nextOfflineVirtualUsd}
+                      onClick={onUpgradeOfflineWithUsd}
+                      className="pixel-btn flex-1 bg-[#144366] py-1.5 font-pixel-title text-[7px] text-[#99f6ff]"
+                    >
+                      +1H · {formatUsd(nextOfflineVirtualUsd, 0)} USD
+                    </button>
+                    <button
+                      id="shop-buy-offline-hour"
+                      type="button"
+                      disabled={purchasingSku !== null}
+                      onClick={() => onPurchaseIap(nextOfflinePkg.sku)}
+                      className="pixel-btn flex-1 bg-[#12d6f5] py-1.5 font-pixel-title text-[7px] text-[#060812]"
+                    >
+                      {purchasingSku === nextOfflinePkg.sku
+                        ? 'PROCESANDO...'
+                        : `+1H · ${nextOfflinePkg.priceLabel}`}
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
 
-            {/* MINI GEM PURCHASES */}
+            {/* VIRTUAL USD BOOSTER PACKS (CONTRIBUTE TO TOP INVERSORES) */}
             <div className="pt-1">
               <div className="mb-1.5 flex items-center justify-between px-0.5">
-                <span className="font-pixel-ui text-[9px] text-[#99f6ff]">
-                  MINI COMPRAS DE GEMAS NEÓN
+                <span className="font-pixel-ui text-[9px] text-[#24f58c]">
+                  PAQUETES DE DÓLAR VIRTUAL
                 </span>
-                <span className="font-pixel-ui text-[8px] text-[#8da3cc]">PARA SKINS Y DECORAR</span>
+                <span className="font-pixel-ui text-[8px] text-[#ffe45e]">
+                  SUMAN NIVEL DE INVERSOR
+                </span>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                {GEM_MINI_PACKAGES.map((pkg) => {
+                {USD_VIRTUAL_PACKAGES.map((pkg) => {
                   const isBuying = purchasingSku === pkg.sku;
                   return (
                     <div
                       key={pkg.sku}
-                      className="flex flex-col justify-between border-2 border-[#164d69] bg-[#081524] p-2"
+                      className="flex flex-col justify-between border-2 border-[#1c4a35] bg-[#081c14] p-2"
                     >
                       <div>
-                        <div className="flex items-center gap-1.5">
-                          <img src="./assets/icons/shop_gem.png" alt="" className="pixelated h-5 w-5" />
-                          <span className="font-pixel-title text-[10px] text-[#99f6ff]">
-                            +{pkg.rewardGems}
-                          </span>
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="flex items-center gap-1">
+                            <img src="./assets/icons/usd.png" alt="" className="pixelated h-5 w-5" />
+                            <span className="font-pixel-title text-[9px] text-[#24f58c]">
+                              +{formatUsd(pkg.rewardUsd, 0)}
+                            </span>
+                          </div>
+                          {pkg.badge && (
+                            <span className="bg-[#f5aa14] px-1 py-0.5 font-pixel-title text-[5px] text-[#060812]">
+                              {pkg.badge}
+                            </span>
+                          )}
                         </div>
-                        <div className="mt-0.5 font-pixel-ui text-[9px] text-[#e6f7ff]">
+                        <div className="mt-1 font-pixel-ui text-[9px] text-[#e6f7ff]">
                           {pkg.name}
+                        </div>
+                        <div className="mt-0.5 text-[7px] text-[#8da3cc]">
+                          +{pkg.rewardCryoCharges} Cryo · +{Math.round(pkg.priceUsd * 100)} pts Inv.
                         </div>
                       </div>
                       <button
@@ -272,7 +320,7 @@ export const ShopTab: React.FC<ShopTabProps> = ({
                         type="button"
                         disabled={purchasingSku !== null}
                         onClick={() => onPurchaseIap(pkg.sku)}
-                        className="pixel-btn mt-2 w-full bg-[#12d6f5] py-1.5 font-pixel-title text-[8px] text-[#060812]"
+                        className="pixel-btn mt-2 w-full bg-[#24f58c] py-1.5 font-pixel-title text-[8px] text-[#060812]"
                       >
                         {isBuying ? 'PROCESANDO...' : pkg.priceLabel}
                       </button>
@@ -284,7 +332,7 @@ export const ShopTab: React.FC<ShopTabProps> = ({
           </>
         )}
 
-        {/* SKINS SUB-SECTION */}
+        {/* SKINS SUB-SECTION (UNIFIED VIRTUAL USD + EXCLUSIVE TOP INVERSORES VIP SKIN) */}
         {section === 'skins' && (
           <div className="space-y-2">
             {state.equippedSkinId && (
@@ -298,14 +346,22 @@ export const ShopTab: React.FC<ShopTabProps> = ({
             )}
             <div className="grid grid-cols-2 gap-2">
               {ROOM_SKINS_CATALOG.map((skin) => {
-                const owned = state.ownedSkins.includes(skin.id);
+                const isVipSkin = skin.minInvestorLevel !== undefined;
+                const vipUnlocked =
+                  isVipSkin && state.nivelInversor >= (skin.minInvestorLevel ?? 99);
+                const owned = state.ownedSkins.includes(skin.id) || vipUnlocked;
                 const equipped = state.equippedSkinId === skin.id;
-                const canAfford = state.neonGems >= skin.costGems;
+                const canAfford = !isVipSkin && state.usd >= skin.costUsd;
+
                 return (
                   <div
                     key={skin.id}
                     className={`flex flex-col justify-between border-2 p-1.5 ${
-                      equipped ? 'border-[#24f58c] bg-[#092119]' : 'border-[#243359] bg-[#0a0f22]'
+                      equipped
+                        ? 'border-[#24f58c] bg-[#092119]'
+                        : isVipSkin
+                          ? 'border-[#ffe45e] bg-[#1a1407]'
+                          : 'border-[#243359] bg-[#0a0f22]'
                     }`}
                   >
                     <div>
@@ -326,6 +382,7 @@ export const ShopTab: React.FC<ShopTabProps> = ({
                         {skin.name}
                       </div>
                     </div>
+
                     {owned ? (
                       <button
                         type="button"
@@ -336,15 +393,23 @@ export const ShopTab: React.FC<ShopTabProps> = ({
                       >
                         {equipped ? '✓ ACTIVA (QUITAR)' : 'EQUIPAR SKIN'}
                       </button>
+                    ) : isVipSkin ? (
+                      <button
+                        type="button"
+                        onClick={onOpenInvestorRanking}
+                        className="pixel-btn mt-1.5 w-full bg-[#4d3910] py-1 font-pixel-title text-[6px] text-[#ffe45e]"
+                      >
+                        🏆 INV. ORO / TOP 3
+                      </button>
                     ) : (
                       <button
                         type="button"
                         disabled={!canAfford}
                         onClick={() => onBuyOrEquipSkin(skin.id)}
-                        className="pixel-btn mt-1.5 flex w-full items-center justify-center gap-1 bg-[#0e5573] py-1 font-pixel-ui text-[8px] text-[#99f6ff]"
+                        className="pixel-btn mt-1.5 flex w-full items-center justify-center gap-1 bg-[#14593a] py-1 font-pixel-ui text-[8px] text-[#a8ffd4]"
                       >
-                        <img src="./assets/icons/shop_gem.png" alt="" className="pixelated h-3 w-3" />
-                        <span>{skin.costGems} GEMAS</span>
+                        <img src="./assets/icons/usd.png" alt="" className="pixelated h-3 w-3" />
+                        <span>{formatUsd(skin.costUsd, 0)}</span>
                       </button>
                     )}
                   </div>
@@ -354,14 +419,13 @@ export const ShopTab: React.FC<ShopTabProps> = ({
           </div>
         )}
 
-        {/* DECORATIVE COSMETICS SUB-SECTION */}
+        {/* DECORATIVE COSMETICS SUB-SECTION (VIRTUAL USD ONLY) */}
         {section === 'cosmetics' && (
           <div className="grid grid-cols-2 gap-2">
             {COSMETICS_CATALOG.map((item) => {
               const owned = state.ownedCosmetics.includes(item.id);
               const equipped = state.equippedCosmetics.includes(item.id);
               const canBuyUsd = state.usd >= item.costUsd;
-              const canBuyGems = state.neonGems >= item.costGems;
               return (
                 <div
                   key={item.id}
@@ -385,7 +449,7 @@ export const ShopTab: React.FC<ShopTabProps> = ({
                   {owned ? (
                     <button
                       type="button"
-                      onClick={() => onBuyOrToggleCosmetic(item.id, 'usd')}
+                      onClick={() => onBuyOrToggleCosmetic(item.id)}
                       className={`pixel-btn mt-2 w-full py-1 font-pixel-ui text-[9px] ${
                         equipped ? 'bg-[#24f58c] text-[#060812]' : 'bg-[#243359] text-[#e6f7ff]'
                       }`}
@@ -393,24 +457,15 @@ export const ShopTab: React.FC<ShopTabProps> = ({
                       {equipped ? 'EQUIPADO (QUITAR)' : 'COLOCAR EN SALA'}
                     </button>
                   ) : (
-                    <div className="mt-2 grid grid-cols-2 gap-1">
-                      <button
-                        type="button"
-                        disabled={!canBuyUsd}
-                        onClick={() => onBuyOrToggleCosmetic(item.id, 'usd')}
-                        className="pixel-btn bg-[#145238] py-1 font-pixel-ui text-[8px] text-[#a8ffd4]"
-                      >
-                        {formatUsd(item.costUsd, 0)}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!canBuyGems}
-                        onClick={() => onBuyOrToggleCosmetic(item.id, 'gems')}
-                        className="pixel-btn bg-[#0e4d66] py-1 font-pixel-ui text-[8px] text-[#99f6ff]"
-                      >
-                        {item.costGems} GEM
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      disabled={!canBuyUsd}
+                      onClick={() => onBuyOrToggleCosmetic(item.id)}
+                      className="pixel-btn mt-2 flex w-full items-center justify-center gap-1 bg-[#145238] py-1 font-pixel-ui text-[8px] text-[#a8ffd4]"
+                    >
+                      <img src="./assets/icons/usd.png" alt="" className="pixelated h-3 w-3" />
+                      <span>{formatUsd(item.costUsd, 0)} USD</span>
+                    </button>
                   )}
                 </div>
               );

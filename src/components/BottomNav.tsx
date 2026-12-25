@@ -40,9 +40,9 @@ const NAV_ITEMS: Array<{
   {
     id: 'shop',
     label: 'Tienda',
-    icon: './assets/icons/shop_gem.png',
-    activeColor: '#ffabf0',
-    activeBg: '#2b1236',
+    icon: './assets/icons/shop_bag.png',
+    activeColor: '#24f58c',
+    activeBg: '#0e2b20',
   },
 ];
 

@@ -3,6 +3,7 @@ import type {
   BillingPurchaseResult,
   GameState,
   IapPackageDef,
+  InvestorRankingEntry,
   LeaderboardCategory,
   LeaderboardEntry,
   OfflineEarningsSummary,
@@ -10,8 +11,8 @@ import type {
 
 /**
  * Decoupled service contracts designed for seamless migration from local storage /
- * simulated adapters to Firebase Auth, Cloud Firestore (with server-side offline
- * validation & global leaderboards), Google Play Billing, and AdMob Rewarded Video on Android.
+ * simulated adapters to Firebase Auth, Cloud Firestore (with client-side TTL cache
+ * and server-side Cloud Functions validation), Google Play Billing, and AdMob on Android.
  */
 
 export interface IAuthService {
@@ -50,4 +51,20 @@ export interface ILeaderboardService {
     category: LeaderboardCategory,
     currentUserEntry: LeaderboardEntry
   ): Promise<{ entries: LeaderboardEntry[]; currentUserRank: number }>;
+}
+
+export interface InvestorRankingResult {
+  entries: InvestorRankingEntry[];
+  currentUserRank: number;
+  fromCache: boolean;
+  cachedAt: number;
+}
+
+export interface IInvestorRankingService {
+  readonly providerName: string;
+  getInvestorRankings(
+    currentUser: { uid: string; name: string; totalAportes: number; nivelInversor: number },
+    forceRefresh?: boolean
+  ): Promise<InvestorRankingResult>;
+  invalidateCache(): void;
 }

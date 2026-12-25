@@ -150,6 +150,18 @@ export const SystemInfoModal: React.FC<SystemInfoModalProps> = ({
               <span className="text-[#ff99aa]">{formatUsd(state.totalPowerPaidUsd, 2)}</span>
             </div>
             <div className="flex justify-between">
+              <span className="text-[#8da3cc]">Nivel de Inversor:</span>
+              <span style={{ color: metrics.investorTier.accentColor }}>
+                Nv.{metrics.investorTier.level} · {metrics.investorTier.name}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#8da3cc]">Aporte Total:</span>
+              <span className="text-[#ffe45e]">
+                {Math.round(state.totalAportes * 100).toLocaleString('es-AR')} PTS
+              </span>
+            </div>
+            <div className="flex justify-between">
               <span className="text-[#8da3cc]">XP Próximo Nivel:</span>
               <span className="text-[#12d6f5]">
                 {Math.floor(state.xp)} / {metrics.nextLevelXp}
@@ -161,7 +173,7 @@ export const SystemInfoModal: React.FC<SystemInfoModalProps> = ({
             <div className="font-bold text-[#99f6ff]">ARQUITECTURA CLOUD / ANDROID READY</div>
             <div className="text-[#8da3cc]">• Auth: {services.auth.providerName}</div>
             <div className="text-[#8da3cc]">• Persistencia: {services.persistence.backendName}</div>
-            <div className="text-[#8da3cc]">• Ranking: {services.leaderboard.providerName}</div>
+            <div className="text-[#8da3cc]">• Top Inversores: {services.investorRanking.providerName}</div>
             <div className="text-[#8da3cc]">• Compras IAP: {services.billing.providerName}</div>
           </div>
 

@@ -105,6 +105,7 @@ def process_skins():
         ("skin_retro_arcade", "skins/skin_retro_arcade.png"),
         ("skin_dragon_dojo", "skins/skin_dragon_dojo.png"),
         ("skin_emerald_craft", "skins/skin_emerald_craft.png"),
+        ("skin_investor_citadel", "skins/skin_investor_citadel.png"),
     ]
     files = os.listdir(ARTIFACTS_DIR)
     for prefix, target in mapping:
@@ -686,16 +687,32 @@ def generate_icons():
     d.point((21, 7), fill=P["WHITE"])
     save_png(img, "icons/market_chart.png")
 
-    # 6) Shop Gem / IAP Pack icon
+    # 6) Shop Bag / Virtual USD Store icon
     img = Image.new("RGBA", (32, 32), P["T"])
     d = ImageDraw.Draw(img)
-    gem_outer = [(16, 3), (27, 12), (16, 29), (5, 12)]
-    d.polygon(gem_outer, fill=P["CY2"], outline=P["OUT"])
-    d.polygon([(16, 4), (25, 12), (16, 14), (7, 12)], fill=P["CY3"])
-    d.polygon([(16, 14), (25, 12), (16, 27)], fill=P["CY1"])
-    d.polygon([(16, 14), (7, 12), (16, 27)], fill=P["CY2"])
-    d.line([(11, 8), (15, 6)], fill=P["WHITE"])
-    save_png(img, "icons/shop_gem.png")
+    # Handle
+    d.arc([10, 3, 22, 14], start=180, end=360, fill=P["GD3"], width=2)
+    # Bag body
+    draw_bevel_box(d, 5, 10, 22, 19, P["GR1"], P["GR2"], P["GR0"])
+    # Dollar emblem on bag
+    d.rectangle([14, 14, 17, 25], fill=P["GD3"])
+    d.rectangle([12, 15, 19, 17], fill=P["GD4"])
+    d.rectangle([12, 19, 19, 20], fill=P["GD3"])
+    d.rectangle([12, 22, 19, 24], fill=P["GD2"])
+    save_png(img, "icons/shop_bag.png")
+
+    # 6b) Investor Trophy icon (Top Inversores floating badge)
+    img = Image.new("RGBA", (32, 32), P["T"])
+    d = ImageDraw.Draw(img)
+    draw_bevel_box(d, 9, 24, 14, 5, P["SLATE1"], P["STEEL"], P["DARK"])
+    draw_rect(d, 14, 18, 4, 7, P["GD1"], P["OUT"])
+    d.polygon([(7, 5), (25, 5), (21, 19), (11, 19)], fill=P["GD2"], outline=P["OUT"])
+    d.line([(10, 7), (13, 17)], fill=P["GD4"], width=2)
+    d.arc([3, 7, 10, 16], start=90, end=270, fill=P["GD3"], width=2)
+    d.arc([22, 7, 29, 16], start=-90, end=90, fill=P["GD3"], width=2)
+    # Green star/crown jewel
+    d.polygon([(16, 8), (19, 12), (16, 16), (13, 12)], fill=P["GR2"], outline=P["OUT"])
+    save_png(img, "icons/investor_trophy.png")
 
     # 7) Hardware GPU Icon
     img = Image.new("RGBA", (32, 32), P["T"])
@@ -833,7 +850,7 @@ def generate_cosmetics():
     # Handles
     d.arc([7, 12, 16, 24], start=90, end=270, fill=P["GD3"], width=2)
     d.arc([32, 12, 41, 24], start=-90, end=90, fill=P["GD3"], width=2)
-    # Center cyan gem
+    # Center cyan crest
     d.polygon([(24, 14), (28, 19), (24, 24), (20, 19)], fill=P["CY3"], outline=P["OUT"])
     save_png(img, "cosmetics/cosmetic_trophy.png")
 
@@ -862,6 +879,298 @@ def generate_cosmetics():
     save_png(img, "cosmetics/cosmetic_arcade.png")
 
 
+def generate_map_districts_and_buildings():
+    print("5. Generating 16-bit aerial district maps and pixel art building sprites...")
+
+    # Helper to draw a top-down 360x420 district aerial tilemap with roads, lots & theme props
+    def make_district_map(
+        filename: str,
+        ground: tuple,
+        ground_alt: tuple,
+        road: tuple,
+        sidewalk: tuple,
+        lane_line: tuple,
+        lot_pad: tuple,
+        lot_border: tuple,
+        theme: str,
+    ):
+        W, H = 360, 420
+        img = Image.new("RGBA", (W, H), ground)
+        d = ImageDraw.Draw(img)
+
+        # Subtle 12px pixel terrain grid texture
+        for ty in range(0, H, 12):
+            for tx in range(0, W, 12):
+                if ((tx // 12) + (ty // 12)) % 2 == 0:
+                    d.rectangle([tx, ty, tx + 11, ty + 11], fill=ground_alt)
+
+        # Horizontal & vertical avenues (crossroad + perimeter loop)
+        # Main vertical avenue centered at x=180 (w=46), main horizontal avenue at y=205 (h=44)
+        # Outer ring road along borders
+        roads = [
+            (0, 184, W, 228),      # Central horizontal street
+            (158, 0, 202, H),      # Central vertical street
+            (18, 18, W - 18, 42),  # North street
+            (18, H - 42, W - 18, H - 18),  # South street
+            (18, 18, 42, H - 18),  # West street
+            (W - 42, 18, W - 18, H - 18),  # East street
+        ]
+        # Sidewalks first
+        for x0, y0, x1, y1 in roads:
+            d.rectangle([x0 - 5, y0 - 5, x1 + 5, y1 + 5], fill=sidewalk)
+        # Asphalt roads
+        for x0, y0, x1, y1 in roads:
+            d.rectangle([x0, y0, x1, y1], fill=road)
+
+        # Dashed lane markings on main crossroad
+        for x in range(48, W - 48, 16):
+            if 150 <= x <= 208:
+                continue
+            d.rectangle([x, 205, x + 8, 207], fill=lane_line)
+        for y in range(48, H - 48, 16):
+            if 176 <= y <= 234:
+                continue
+            d.rectangle([179, y, 181, y + 8], fill=lane_line)
+
+        # Crosswalks around central intersection
+        for i in range(5):
+            off = 188 + i * 7
+            d.rectangle([150, off, 157, off + 3], fill=P["WHITE"])
+            d.rectangle([203, off, 210, off + 3], fill=P["WHITE"])
+            offx = 162 + i * 7
+            d.rectangle([offx, 176, offx + 3, 183], fill=P["WHITE"])
+            d.rectangle([offx, 229, offx + 3, 236], fill=P["WHITE"])
+
+        # 4 paved building lots aligned with the 4 quadrants:
+        # NW: center (100, 114), NE: center (260, 114), SW: center (100, 304), SE: center (260, 304)
+        lots = [
+            (54, 62, 146, 166),
+            (214, 62, 306, 166),
+            (54, 250, 146, 356),
+            (214, 250, 306, 356),
+        ]
+        for x0, y0, x1, y1 in lots:
+            d.rectangle([x0, y0, x1, y1], fill=lot_pad, outline=lot_border, width=2)
+            # Inner dashed blueprint corners
+            d.rectangle([x0 + 6, y0 + 6, x1 - 6, y1 - 6], outline=sidewalk, width=1)
+
+        # Theme environmental details
+        if theme == "suburbio":
+            # Pixel trees & bushes around lots
+            for tx, ty in [(48, 52), (148, 52), (212, 52), (310, 52), (48, 242), (310, 242), (48, 362), (310, 362)]:
+                d.ellipse([tx - 7, ty - 7, tx + 7, ty + 7], fill=P["GR0"], outline=P["OUT"])
+                d.ellipse([tx - 5, ty - 6, tx + 5, ty + 4], fill=P["GR1"])
+                d.point((tx - 2, ty - 3), fill=P["GR2"])
+            # Warm streetlights
+            for lx, ly in [(152, 170), (208, 170), (152, 242), (208, 242)]:
+                d.ellipse([lx - 4, ly - 4, lx + 4, ly + 4], fill=P["GD3"])
+                d.point((lx, ly), fill=P["WHITE"])
+        elif theme == "valle_frio":
+            # Snowy pine trees & ice crystals
+            for tx, ty in [(48, 52), (148, 52), (212, 52), (310, 52), (48, 364), (310, 364)]:
+                d.polygon([(tx, ty - 10), (tx - 7, ty + 5), (tx + 7, ty + 5)], fill=hex_rgba("#124852"), outline=P["OUT"])
+                d.polygon([(tx, ty - 10), (tx - 4, ty - 2), (tx + 4, ty - 2)], fill=P["WHITE"])
+            # Frozen pond accent top-center-left
+            d.ellipse([170, 5, 190, 15], fill=P["CY2"], outline=P["CY3"])
+            # Cyan cryo conduits along roads
+            for lx, ly in [(152, 170), (208, 170), (152, 242), (208, 242)]:
+                d.rectangle([lx - 3, ly - 3, lx + 3, ly + 3], fill=P["CY3"], outline=P["OUT"])
+        elif theme == "parque_industrial":
+            # Hazard yellow striping & high-voltage pylons
+            for px, py in [(48, 52), (310, 52), (48, 364), (310, 364)]:
+                d.rectangle([px - 6, py - 6, px + 6, py + 6], fill=P["SLATE2"], outline=P["OUT"])
+                d.line([(px - 5, py - 5), (px + 5, py + 5)], fill=P["GD2"])
+                d.line([(px + 5, py - 5), (px - 5, py + 5)], fill=P["GD2"])
+                d.point((px, py), fill=P["RD2"])
+            # Power lines across street
+            d.line([(48, 52), (310, 52)], fill=P["GD1"], width=1)
+            d.line([(48, 364), (310, 364)], fill=P["GD1"], width=1)
+        elif theme == "distrito_central":
+            # Cyberpunk neon avenue strips & fiber nodes
+            d.line([(156, 44), (156, 174)], fill=P["CY2"], width=2)
+            d.line([(204, 44), (204, 174)], fill=P["MG2"], width=2)
+            d.line([(156, 238), (156, 372)], fill=P["MG2"], width=2)
+            d.line([(204, 238), (204, 372)], fill=P["CY2"], width=2)
+            for lx, ly in [(152, 170), (208, 170), (152, 242), (208, 242)]:
+                d.ellipse([lx - 5, ly - 5, lx + 5, ly + 5], fill=P["CY2"])
+                d.ellipse([lx - 2, ly - 2, lx + 2, ly + 2], fill=P["WHITE"])
+
+        save_png(img, f"map/{filename}")
+
+    make_district_map(
+        "district_suburbio.png",
+        ground=hex_rgba("#12261e"),
+        ground_alt=hex_rgba("#162e24"),
+        road=hex_rgba("#1b2136"),
+        sidewalk=hex_rgba("#3b496b"),
+        lane_line=hex_rgba("#d9b343"),
+        lot_pad=hex_rgba("#1b3329"),
+        lot_border=hex_rgba("#2d5e48"),
+        theme="suburbio",
+    )
+    make_district_map(
+        "district_valle_frio.png",
+        ground=hex_rgba("#132538"),
+        ground_alt=hex_rgba("#193047"),
+        road=hex_rgba("#1c243b"),
+        sidewalk=hex_rgba("#5a7da3"),
+        lane_line=hex_rgba("#6be8ff"),
+        lot_pad=hex_rgba("#1c3852"),
+        lot_border=hex_rgba("#3888b8"),
+        theme="valle_frio",
+    )
+    make_district_map(
+        "district_parque_industrial.png",
+        ground=hex_rgba("#1f1d29"),
+        ground_alt=hex_rgba("#262333"),
+        road=hex_rgba("#14151f"),
+        sidewalk=hex_rgba("#4e5369"),
+        lane_line=hex_rgba("#f5aa14"),
+        lot_pad=hex_rgba("#272838"),
+        lot_border=hex_rgba("#7a5c22"),
+        theme="parque_industrial",
+    )
+    make_district_map(
+        "district_distrito_central.png",
+        ground=hex_rgba("#101126"),
+        ground_alt=hex_rgba("#161733"),
+        road=hex_rgba("#090b17"),
+        sidewalk=hex_rgba("#394070"),
+        lane_line=hex_rgba("#ff33c4"),
+        lot_pad=hex_rgba("#181a38"),
+        lot_border=hex_rgba("#6e35a8"),
+        theme="distrito_central",
+    )
+
+    # 9 Crisp 64x64 3/4 Top-Down Pixel Art Building Sprites
+    def base_building_canvas():
+        img = Image.new("RGBA", (64, 64), P["T"])
+        d = ImageDraw.Draw(img)
+        # Drop shadow
+        d.rectangle([10, 48, 56, 58], fill=hex_rgba("#04050a", 180))
+        return img, d
+
+    # 1) Sede Inicial (Gamer House HQ with cyan neon skylight)
+    img, d = base_building_canvas()
+    draw_bevel_box(d, 10, 26, 44, 28, P["SLATE2"], P["STEEL"], P["SLATE0"])
+    # Pitched roof
+    d.polygon([(6, 28), (32, 10), (58, 28)], fill=P["CY0"], outline=P["OUT"])
+    d.polygon([(12, 26), (32, 13), (52, 26)], fill=P["CY1"])
+    # Neon skylight & dish
+    draw_rect(d, 25, 17, 14, 7, P["CY3"], P["OUT"])
+    # Garage door + warm glowing window
+    draw_rect(d, 14, 36, 16, 16, P["SLATE0"], P["OUT"])
+    for gy in range(39, 51, 3):
+        d.line([(15, gy), (29, gy)], fill=P["SLATE2"])
+    draw_rect(d, 35, 34, 13, 10, P["GD3"], P["OUT"])
+    d.line([(41, 34), (41, 44)], fill=P["OUT"])
+    save_png(img, "map/bldg_sede_inicial.png")
+
+    # 2) Casa Suburbana
+    img, d = base_building_canvas()
+    draw_bevel_box(d, 11, 28, 42, 26, hex_rgba("#4c5678"), hex_rgba("#7684ad"), P["SLATE0"])
+    d.polygon([(7, 30), (32, 11), (57, 30)], fill=hex_rgba("#8a3939"), outline=P["OUT"])
+    d.polygon([(13, 28), (32, 15), (51, 28)], fill=hex_rgba("#b54e4e"))
+    draw_rect(d, 16, 36, 10, 10, P["GD3"], P["OUT"])
+    draw_rect(d, 38, 36, 10, 10, P["CY2"], P["OUT"])
+    draw_rect(d, 28, 39, 8, 14, P["COP1"], P["OUT"])
+    # Roof AC unit
+    draw_rect(d, 43, 18, 9, 7, P["STEEL"], P["OUT"])
+    d.ellipse([45, 19, 50, 24], fill=P["SLATE0"])
+    save_png(img, "map/bldg_casa.png")
+
+    # 3) Depósito Barrial
+    img, d = base_building_canvas()
+    draw_bevel_box(d, 7, 22, 50, 32, P["SLATE1"], P["SLATE3"], P["SLATE0"])
+    # Corrugated metal roof
+    draw_bevel_box(d, 5, 14, 54, 14, P["SLATE2"], P["STEEL"], P["SLATE1"])
+    for rx in range(10, 56, 6):
+        d.line([(rx, 16), (rx, 26)], fill=P["SLATE0"])
+    # Big rolling door + green LED
+    draw_rect(d, 14, 32, 26, 20, P["DARK"], P["OUT"])
+    for ry in range(35, 51, 3):
+        d.line([(16, ry), (38, ry)], fill=P["SLATE2"])
+    draw_rect(d, 44, 34, 9, 10, P["GD2"], P["OUT"])
+    d.rectangle([15, 29, 39, 31], fill=P["GR2"])
+    save_png(img, "map/bldg_deposito.png")
+
+    # 4) Casa Alpina Térmica (Snow roof)
+    img, d = base_building_canvas()
+    draw_bevel_box(d, 11, 28, 42, 26, P["COP1"], P["COP2"], hex_rgba("#381f16"))
+    d.polygon([(6, 31), (32, 9), (58, 31)], fill=P["CY3"], outline=P["OUT"])
+    d.polygon([(11, 29), (32, 13), (53, 29)], fill=P["WHITE"])
+    draw_rect(d, 16, 36, 11, 10, P["GD4"], P["OUT"])
+    draw_rect(d, 37, 36, 11, 10, P["CY2"], P["OUT"])
+    draw_rect(d, 29, 41, 6, 12, P["DARK"], P["OUT"])
+    save_png(img, "map/bldg_casa_alpina.png")
+
+    # 5) Depósito Criogénico
+    img, d = base_building_canvas()
+    draw_bevel_box(d, 6, 22, 52, 32, P["CY0"], P["CY2"], P["DARK"])
+    draw_bevel_box(d, 6, 12, 52, 14, P["CY1"], P["CY3"], P["CY0"])
+    # Twin cryo cooling fans on roof
+    draw_pixel_fan(d, 20, 19, 5, 0, blade_col=P["WHITE"])
+    draw_pixel_fan(d, 44, 19, 5, 2, blade_col=P["WHITE"])
+    draw_rect(d, 16, 34, 32, 18, P["DARK"], P["OUT"])
+    d.line([(18, 38), (46, 38)], fill=P["CY3"], width=2)
+    d.line([(18, 44), (46, 44)], fill=P["CY2"], width=2)
+    save_png(img, "map/bldg_deposito_frio.png")
+
+    # 6) Local Eléctrico 380V
+    img, d = base_building_canvas()
+    draw_bevel_box(d, 8, 22, 48, 32, P["SLATE1"], P["GD2"], P["SLATE0"])
+    draw_bevel_box(d, 6, 14, 52, 11, P["SLATE2"], P["STEEL"], P["DARK"])
+    # Hazard yellow stripe
+    for hx in range(10, 52, 6):
+        d.rectangle([hx, 25, hx + 3, 28], fill=P["GD3"])
+    # Transformer coils on roof
+    draw_rect(d, 14, 10, 8, 8, P["COP2"], P["OUT"])
+    draw_rect(d, 42, 10, 8, 8, P["COP2"], P["OUT"])
+    d.line([(22, 13), (42, 13)], fill=P["GD4"])
+    draw_rect(d, 15, 34, 34, 16, P["DARK"], P["OUT"])
+    d.rectangle([18, 37, 29, 47], fill=P["CY2"])
+    d.rectangle([34, 37, 45, 47], fill=P["GD3"])
+    save_png(img, "map/bldg_local_industrial.png")
+
+    # 7) Nave Logística Minera
+    img, d = base_building_canvas()
+    draw_bevel_box(d, 4, 20, 56, 34, P["SLATE1"], P["STEEL"], P["DARK"])
+    draw_bevel_box(d, 4, 10, 56, 14, P["SLATE2"], P["SLATE3"], P["SLATE0"])
+    for fx in (14, 26, 38, 50):
+        draw_pixel_fan(d, fx, 17, 4, fx % 4, blade_col=P["GR2"])
+    draw_rect(d, 10, 32, 18, 20, P["DARK"], P["OUT"])
+    draw_rect(d, 36, 32, 18, 20, P["DARK"], P["OUT"])
+    d.rectangle([12, 29, 52, 31], fill=P["GD3"])
+    save_png(img, "map/bldg_nave_industrial.png")
+
+    # 8) Local Tech Fibra 10G
+    img, d = base_building_canvas()
+    draw_bevel_box(d, 9, 18, 46, 36, P["DARK"], P["MG2"], P["SLATE0"])
+    # Glass facade + neon magenta/cyan trim
+    draw_rect(d, 13, 24, 38, 12, P["CY1"], P["OUT"])
+    d.line([(14, 26), (49, 26)], fill=P["CY3"])
+    draw_rect(d, 13, 39, 16, 13, P["MG1"], P["OUT"])
+    draw_rect(d, 33, 39, 18, 13, P["CY0"], P["OUT"])
+    # Rooftop fiber antenna
+    d.line([(32, 6), (32, 18)], fill=P["STEEL"], width=2)
+    d.ellipse([29, 4, 35, 10], fill=P["MG3"], outline=P["OUT"])
+    save_png(img, "map/bldg_local_central.png")
+
+    # 9) Torre Data Center (Skyscraper)
+    img, d = base_building_canvas()
+    draw_bevel_box(d, 12, 8, 40, 46, P["DARK"], P["GD3"], P["SLATE0"])
+    # Vertical neon gold/cyan light strips
+    d.line([(15, 10), (15, 51)], fill=P["GD3"], width=2)
+    d.line([(48, 10), (48, 51)], fill=P["CY3"], width=2)
+    # Lit floors
+    for fy in range(14, 48, 6):
+        d.rectangle([20, fy, 43, fy + 3], fill=P["CY2"] if (fy // 6) % 2 == 0 else P["GD2"])
+    # Helipad / beacon on top
+    draw_rect(d, 20, 4, 24, 6, P["SLATE2"], P["OUT"])
+    d.rectangle([29, 2, 34, 6], fill=P["GR2"])
+    save_png(img, "map/bldg_torre_central.png")
+
+
 def generate_contact_sheet():
     """Creates a scratch preview collage to visually verify all generated sprites & icons."""
     scratch_dir = os.path.join(ARTIFACTS_DIR, "scratch")
@@ -888,8 +1197,8 @@ def generate_contact_sheet():
     for fname in [
         "icons/bitocoin.png", "icons/usd.png", "icons/hash.png", "icons/fan_cooling.png",
         "icons/staking_lock.png", "icons/thermometer.png", "icons/power_bill.png",
-        "icons/market_chart.png", "icons/shop_gem.png", "icons/hardware_gpu.png",
-        "icons/sound_on.png", "icons/sound_off.png",
+        "icons/market_chart.png", "icons/shop_bag.png", "icons/investor_trophy.png",
+        "icons/hardware_gpu.png", "icons/sound_on.png", "icons/sound_off.png",
     ]:
         im = Image.open(os.path.join(ASSETS_DIR, fname)).convert("RGBA")
         canvas.paste(im, (ix, iy), im)
@@ -936,5 +1245,6 @@ if __name__ == "__main__":
     generate_coin_spin_and_icon()
     generate_icons()
     generate_cosmetics()
+    generate_map_districts_and_buildings()
     generate_contact_sheet()
     print("All Bitogranja pixel art assets generated successfully!")

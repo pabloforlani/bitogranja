@@ -38,6 +38,30 @@ export interface LeaderboardEntry {
   isCurrentUser?: boolean;
 }
 
+/**
+ * Investor tier & Top Inversores ranking models (Google Play compliant:
+ * displays "Nivel de Inversor" / "Aporte Total" rather than real-money wagering terms).
+ */
+export interface InvestorTierDef {
+  level: number;
+  name: string;
+  badgeCode: string;
+  minAporteTotal: number;
+  accentColor: string;
+  bgColor: string;
+  perkLabel: string;
+}
+
+export interface InvestorRankingEntry {
+  uid: string;
+  name: string;
+  totalAportes: number;
+  nivelInversor: number;
+  badgeLabel: string;
+  exclusiveSkinId?: string;
+  isCurrentUser?: boolean;
+}
+
 export interface LeveragedPosition {
   id: string;
   side: PositionSide;
@@ -63,6 +87,7 @@ export interface MapZoneDef {
   unlockLevel: number;
   pinX: number; // % left on city_map.png
   pinY: number; // % top on city_map.png
+  districtMapPath: string; // Top-down aerial pixel art map for Level 2 zoom
   accentColor: string;
   pros: string[];
   contras: string[];
@@ -78,9 +103,14 @@ export interface PropertyDef {
   kind: PropertyKind;
   name: string;
   description: string;
+  spritePath: string;
+  /** Lot center coordinates (%) inside the Level 2 zoomed aerial district map */
+  lotX: number;
+  lotY: number;
+  energyCapacityKw: number;
   extraMachineSlots: number;
   buyCostUsd: number;
-  rentCostUsd: number; // 30-day monthly rent
+  rentCostUsd: number; // 30-day monthly rent in Virtual USD
   p2pDailyRentIncomeUsd: number; // Income per game day if rented out to another player
 }
 
@@ -89,7 +119,7 @@ export interface OwnedProperty {
   defId: string;
   zoneId: MapZoneId;
   acquiredAt: number;
-  /** 'mining' expands your own farm; 'rented_out' earns daily USD rent from another player */
+  /** 'mining' expands your own farm; 'rented_out' earns daily Virtual USD rent from another player */
   usage: 'mining' | 'rented_out';
   tenantName?: string;
 }
@@ -110,7 +140,7 @@ export interface P2PPropertyListing {
   zoneId: MapZoneId;
   sellerName: string;
   listingType: 'buy' | 'rent';
-  priceUsd: number; // Discounted or market P2P price
+  priceUsd: number;
   discountPct: number;
 }
 
@@ -121,7 +151,6 @@ export interface DailyGoalItem {
   progress: number;
   rewardUsd: number;
   rewardXp: number;
-  rewardGems: number;
   claimed: boolean;
 }
 
@@ -158,7 +187,11 @@ export interface RoomSkinDef {
   description: string;
   backgroundPath: string;
   accentColor: string;
-  costGems: number;
+  /** Virtual USD cost (0 if exclusively unlocked via Top Investor rank/tier) */
+  costUsd: number;
+  /** Optional minimum Investor Level required or Top Rank badge unlock */
+  minInvestorLevel?: number;
+  exclusiveTopRank?: number;
 }
 
 export interface HardwareItemDef {
@@ -210,7 +243,7 @@ export interface ActiveStake {
   unlocksAt: number;
 }
 
-export type IapProductKind = 'remove_ads' | 'autopay_power' | 'offline_hour' | 'gems' | 'capital';
+export type IapProductKind = 'remove_ads' | 'autopay_power' | 'offline_hour' | 'usd_pack';
 
 export interface IapPackageDef {
   sku: string;
@@ -219,8 +252,8 @@ export interface IapPackageDef {
   description: string;
   priceUsd: number;
   priceLabel: string;
+  /** Virtual USD credited upon server-validated purchase */
   rewardUsd: number;
-  rewardGems: number;
   rewardCryoCharges: number;
   removesAds?: boolean;
   unlocksAutoPay?: boolean;
@@ -233,7 +266,6 @@ export interface CosmeticDef {
   name: string;
   description: string;
   imagePath: string;
-  costGems: number;
   costUsd: number;
   slot: 'wall_left' | 'wall_right' | 'shelf_left' | 'shelf_right' | 'floor_left' | 'floor_right';
 }
@@ -245,26 +277,30 @@ export interface GameState {
   bitocoins: number;
   /** Newly mined BTO ready to be harvested with particle effects in the Farm tab */
   uncollectedBto: number;
+  /** Unified Virtual USD balance (server-protected in Firestore) */
   usd: number;
   totalBitocoinsEarned: number;
   totalUsdEarned: number;
+  /** Cumulative validated IAP contributions (server-only write in Firestore) */
+  totalAportes: number;
+  /** Derived Investor Level (0..6, server-only write in Firestore) */
+  nivelInversor: number;
   totalPowerPaidUsd: number;
   electricityBillUsd: number;
   overdueBillUsd: number;
   billingCycleElapsedSec: number;
   totalGameDaysElapsed: number;
   isPowerCut: boolean;
-  /** Option A IAP: removes forced banner & interstitial ads (keeps optional rewarded videos!) */
+  /** Option A IAP: removes forced banner & interstitial ads (keeps optional rewarded videos) */
   adsRemoved: boolean;
-  /** Option B IAP: unlocks automatic electricity bill debit using virtual USD */
+  /** Option B IAP: unlocks automatic electricity bill debit using Virtual USD */
   autoPayPowerUnlocked: boolean;
   autoPayPowerEnabled: boolean;
-  /** Option C IAP: tiered +1h offline mining cap upgrades (base 2h + offlineHoursLevel) */
+  /** Option C IAP / Virtual USD upgrade: tiered +1h offline mining cap (base 2h + offlineHoursLevel) */
   offlineHoursLevel: number;
   /** Optional rewarded video temporary boosts (timestamps in ms) */
   harvestBoostUntil: number;
   energyBoostUntil: number;
-  neonGems: number;
   cryoCharges: number;
   xp: number;
   level: number;
@@ -322,6 +358,8 @@ export interface GameMetrics {
   dailyP2PRentIncomeUsd: number;
   offlineHoursCap: number;
   leaderboardPoints: number;
+  investorTier: InvestorTierDef;
+  nextInvestorTier: InvestorTierDef | null;
   heatGenerationPerSec: number;
   coolingPowerPerSec: number;
   netTempDeltaPerSec: number;
@@ -353,5 +391,7 @@ export interface BillingPurchaseResult {
   success: boolean;
   sku: string;
   transactionId?: string;
+  /** Server-validated contribution value recorded in totalAportes */
+  validatedAporte?: number;
   errorMessage?: string;
 }

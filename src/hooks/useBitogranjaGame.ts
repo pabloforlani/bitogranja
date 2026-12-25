@@ -3,6 +3,8 @@ import { retroAudio } from '../audio/retroAudio';
 import {
   ALL_STATIC_IAP_PRODUCTS,
   AMBIENT_TEMP_C,
+  AUTOPAY_POWER_VIRTUAL_USD_COST,
+  BASE_OFFLINE_HOURS,
   BILLING_CYCLE_DAYS,
   COOLING_CATALOG,
   COSMETICS_CATALOG,
@@ -29,13 +31,16 @@ import {
 } from '../engine/marketEngine';
 import {
   computeGameMetrics,
+  computeInvestorTier,
   computeLevelFromXp,
   createInitialGameState,
   evaluateThermalDamageTick,
   getCoolingUnitCostUsd,
   getHardwareUnitCostUsd,
   getHardwareUpgradeCostUsd,
+  getOfflineHourVirtualUsdCost,
   getRepairQuote,
+  getRepairSpeedUpCostUsd,
   stepSimulation,
 } from '../engine/miningEngine';
 import type {
@@ -472,7 +477,6 @@ export function useBitogranjaGame(simulationActive: boolean) {
           ...prev,
           usd: prev.usd + goal.rewardUsd,
           totalUsdEarned: prev.totalUsdEarned + goal.rewardUsd,
-          neonGems: prev.neonGems + goal.rewardGems,
           xp: nextXp,
           level: computeLevelFromXp(nextXp),
           dailyGoals: {
@@ -484,7 +488,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
         };
       });
       notify(
-        `¡Objetivo completado! +${formatUsd(goal.rewardUsd, 0)} · +${goal.rewardXp} XP · +${goal.rewardGems} Gemas`,
+        `¡Objetivo completado! +${formatUsd(goal.rewardUsd, 0)} USD · +${goal.rewardXp} XP`,
         'success'
       );
     },
@@ -1263,33 +1267,150 @@ export function useBitogranjaGame(simulationActive: boolean) {
         setInterstitialOpen(false);
       }
 
-      setState((prev) => ({
-        ...prev,
-        usd: prev.usd + pkg.rewardUsd,
-        totalUsdEarned: prev.totalUsdEarned + pkg.rewardUsd,
-        neonGems: prev.neonGems + pkg.rewardGems,
-        cryoCharges: prev.cryoCharges + pkg.rewardCryoCharges,
-        adsRemoved: prev.adsRemoved || Boolean(pkg.removesAds),
-        autoPayPowerUnlocked: prev.autoPayPowerUnlocked || Boolean(pkg.unlocksAutoPay),
-        autoPayPowerEnabled: prev.autoPayPowerEnabled || Boolean(pkg.unlocksAutoPay),
-        offlineHoursLevel: prev.offlineHoursLevel + (pkg.addsOfflineHours ?? 0),
-      }));
+      const aporteDelta = result.validatedAporte ?? pkg.priceUsd;
+      const nextAportes = Number((curr.totalAportes + aporteDelta).toFixed(2));
+      const nextTier = computeInvestorTier(nextAportes);
+      const unlockedVipSkin =
+        nextTier.level >= 3 && !curr.ownedSkins.includes('skin_investor_citadel');
 
-      if (pkg.removesAds) {
-        notify('¡Publicidad forzada eliminada! Videos opcionales siguen disponibles.', 'success');
+      setState((prev) => {
+        const updatedAportes = Number((prev.totalAportes + aporteDelta).toFixed(2));
+        const derivedTier = computeInvestorTier(updatedAportes);
+        const nextSkins =
+          derivedTier.level >= 3 && !prev.ownedSkins.includes('skin_investor_citadel')
+            ? [...prev.ownedSkins, 'skin_investor_citadel']
+            : prev.ownedSkins;
+
+        return {
+          ...prev,
+          usd: prev.usd + pkg.rewardUsd,
+          totalUsdEarned: prev.totalUsdEarned + pkg.rewardUsd,
+          totalAportes: updatedAportes,
+          nivelInversor: derivedTier.level,
+          cryoCharges: prev.cryoCharges + pkg.rewardCryoCharges,
+          adsRemoved: prev.adsRemoved || Boolean(pkg.removesAds),
+          autoPayPowerUnlocked: prev.autoPayPowerUnlocked || Boolean(pkg.unlocksAutoPay),
+          autoPayPowerEnabled: prev.autoPayPowerEnabled || Boolean(pkg.unlocksAutoPay),
+          offlineHoursLevel: prev.offlineHoursLevel + (pkg.addsOfflineHours ?? 0),
+          ownedSkins: nextSkins,
+        };
+      });
+
+      // Invalidate client ranking cache so Top Inversores reflects the updated contribution
+      services.investorRanking.invalidateCache();
+
+      if (unlockedVipSkin) {
+        notify(
+          `¡Subiste a ${nextTier.name}! Desbloqueaste la Skin exclusiva Ciudadela Dorada VIP.`,
+          'success'
+        );
+      } else if (pkg.removesAds) {
+        notify(
+          `¡Publicidad forzada eliminada! +${formatUsd(pkg.rewardUsd, 0)} USD virtuales acreditados.`,
+          'success'
+        );
       } else if (pkg.unlocksAutoPay) {
-        notify('¡Débito Automático de Luz activado usando tus USD virtuales!', 'success');
+        notify(
+          `¡Débito Automático de Luz activado! +${formatUsd(pkg.rewardUsd, 0)} USD virtuales.`,
+          'success'
+        );
       } else if (pkg.addsOfflineHours) {
         notify(
-          `¡Recolección offline ampliada a ${2 + curr.offlineHoursLevel + pkg.addsOfflineHours} horas!`,
+          `¡Recolección offline ampliada a ${BASE_OFFLINE_HOURS + curr.offlineHoursLevel + pkg.addsOfflineHours}h!`,
           'success'
         );
       } else {
-        notify(`¡Compra exitosa! +${pkg.rewardGems} Gemas Neón acreditadas.`, 'success');
+        notify(
+          `¡Aporte acreditado! +${formatUsd(pkg.rewardUsd, 0)} USD virtuales · Nivel ${nextTier.name}.`,
+          'success'
+        );
       }
     },
     [purchasingSku, notify]
   );
+
+  /** Speed up an active repair immediately using Virtual USD */
+  const speedUpRepair = useCallback(
+    (repairJobId: string) => {
+      const curr = stateRef.current;
+      const job = curr.activeRepairs.find((r) => r.id === repairJobId);
+      if (!job) return;
+      const remainingSec = Math.max(1, Math.ceil((job.finishesAt - Date.now()) / 1000));
+      const speedCost = getRepairSpeedUpCostUsd(remainingSec, job.costUsd);
+      if (curr.usd < speedCost) {
+        retroAudio.playError();
+        notify(`Necesitás ${formatUsd(speedCost, 0)} USD virtuales para acelerar esta reparación.`, 'error');
+        return;
+      }
+
+      retroAudio.playUpgrade();
+      setState((prev) => {
+        const nextBroken = { ...prev.brokenHardware };
+        const currentBroken = nextBroken[job.hardwareId] ?? 0;
+        if (currentBroken > 0) {
+          nextBroken[job.hardwareId] = currentBroken - 1;
+        }
+        return {
+          ...prev,
+          usd: prev.usd - speedCost,
+          brokenHardware: nextBroken,
+          activeRepairs: prev.activeRepairs.filter((r) => r.id !== repairJobId),
+        };
+      });
+      notify(`¡Reparación acelerada al instante por ${formatUsd(speedCost, 0)} USD!`, 'success');
+    },
+    [notify]
+  );
+
+  /** Unlock automatic electricity payment directly with Virtual USD */
+  const unlockAutoPayWithVirtualUsd = useCallback(() => {
+    const curr = stateRef.current;
+    if (curr.autoPayPowerUnlocked) {
+      notify('Ya tenés el Débito Automático de Luz desbloqueado.', 'info');
+      return;
+    }
+    if (curr.usd < AUTOPAY_POWER_VIRTUAL_USD_COST) {
+      retroAudio.playError();
+      notify(
+        `Necesitás ${formatUsd(AUTOPAY_POWER_VIRTUAL_USD_COST, 0)} USD virtuales para activar el débito automático.`,
+        'error'
+      );
+      return;
+    }
+    retroAudio.playUpgrade();
+    setState((prev) => ({
+      ...prev,
+      usd: prev.usd - AUTOPAY_POWER_VIRTUAL_USD_COST,
+      autoPayPowerUnlocked: true,
+      autoPayPowerEnabled: true,
+    }));
+    notify('¡Débito Automático de Luz activado con Dólar Virtual!', 'success');
+  }, [notify]);
+
+  /** Extend offline mining duration by +1h directly with Virtual USD */
+  const upgradeOfflineHourWithVirtualUsd = useCallback(() => {
+    const curr = stateRef.current;
+    if (curr.offlineHoursLevel >= MAX_OFFLINE_HOURS_LEVEL) {
+      notify('Ya alcanzaste el tope máximo de 24h de minado offline.', 'info');
+      return;
+    }
+    const costUsd = getOfflineHourVirtualUsdCost(curr.offlineHoursLevel);
+    if (curr.usd < costUsd) {
+      retroAudio.playError();
+      notify(`Necesitás ${formatUsd(costUsd, 0)} USD virtuales para sumar +1 hora offline.`, 'error');
+      return;
+    }
+    retroAudio.playUpgrade();
+    setState((prev) => ({
+      ...prev,
+      usd: prev.usd - costUsd,
+      offlineHoursLevel: prev.offlineHoursLevel + 1,
+    }));
+    notify(
+      `¡Minado offline ampliado a ${BASE_OFFLINE_HOURS + curr.offlineHoursLevel + 1}h con Dólar Virtual!`,
+      'success'
+    );
+  }, [notify]);
 
   const toggleAutoPayPower = useCallback(() => {
     const curr = stateRef.current;
@@ -1315,11 +1436,19 @@ export function useBitogranjaGame(simulationActive: boolean) {
       const skin = ROOM_SKINS_CATALOG.find((s) => s.id === skinId);
       if (!skin) return;
       const curr = stateRef.current;
+      const isVipUnlocked =
+        skin.minInvestorLevel !== undefined && curr.nivelInversor >= skin.minInvestorLevel;
 
-      if (curr.ownedSkins.includes(skinId)) {
+      if (curr.ownedSkins.includes(skinId) || isVipUnlocked) {
         retroAudio.playClick();
         const nextEquipped = curr.equippedSkinId === skinId ? null : skinId;
-        setState((prev) => ({ ...prev, equippedSkinId: nextEquipped }));
+        setState((prev) => ({
+          ...prev,
+          ownedSkins: prev.ownedSkins.includes(skinId)
+            ? prev.ownedSkins
+            : [...prev.ownedSkins, skinId],
+          equippedSkinId: nextEquipped,
+        }));
         notify(
           nextEquipped ? `Skin activada: ${skin.name}` : 'Volviste al fondo evolutivo por nivel.',
           'info'
@@ -1327,16 +1456,25 @@ export function useBitogranjaGame(simulationActive: boolean) {
         return;
       }
 
-      if (curr.neonGems < skin.costGems) {
+      if (skin.minInvestorLevel !== undefined) {
         retroAudio.playError();
-        notify(`Necesitás ${skin.costGems} Gemas Neón.`, 'error');
+        notify(
+          `Exclusiva de Nivel de Inversor ${skin.minInvestorLevel} (Oro) o Top 3 del Ranking.`,
+          'warning'
+        );
+        return;
+      }
+
+      if (curr.usd < skin.costUsd) {
+        retroAudio.playError();
+        notify(`Necesitás ${formatUsd(skin.costUsd, 0)} USD virtuales.`, 'error');
         return;
       }
 
       retroAudio.playCoinPlin();
       setState((prev) => ({
         ...prev,
-        neonGems: prev.neonGems - skin.costGems,
+        usd: prev.usd - skin.costUsd,
         ownedSkins: [...prev.ownedSkins, skinId],
         equippedSkinId: skinId,
       }));
@@ -1346,7 +1484,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
   );
 
   const buyOrToggleCosmetic = useCallback(
-    (cosmeticId: string, payWith: 'gems' | 'usd' = 'usd') => {
+    (cosmeticId: string) => {
       const def = COSMETICS_CATALOG.find((c) => c.id === cosmeticId);
       if (!def) return;
       const curr = stateRef.current;
@@ -1364,35 +1502,20 @@ export function useBitogranjaGame(simulationActive: boolean) {
         return;
       }
 
-      if (payWith === 'gems') {
-        if (curr.neonGems < def.costGems) {
-          retroAudio.playError();
-          notify('Gemas Neón insuficientes.', 'error');
-          return;
-        }
-        retroAudio.playCoinPlin();
-        setState((prev) => ({
-          ...prev,
-          neonGems: prev.neonGems - def.costGems,
-          ownedCosmetics: [...prev.ownedCosmetics, cosmeticId],
-          equippedCosmetics: [...prev.equippedCosmetics, cosmeticId],
-        }));
-        notify(`¡Desbloqueaste y equipaste ${def.name}!`, 'success');
-      } else {
-        if (curr.usd < def.costUsd) {
-          retroAudio.playError();
-          notify('USD insuficientes.', 'error');
-          return;
-        }
-        retroAudio.playCoinPlin();
-        setState((prev) => ({
-          ...prev,
-          usd: prev.usd - def.costUsd,
-          ownedCosmetics: [...prev.ownedCosmetics, cosmeticId],
-          equippedCosmetics: [...prev.equippedCosmetics, cosmeticId],
-        }));
-        notify(`¡Desbloqueaste y equipaste ${def.name}!`, 'success');
+      if (curr.usd < def.costUsd) {
+        retroAudio.playError();
+        notify(`Necesitás ${formatUsd(def.costUsd, 0)} USD virtuales.`, 'error');
+        return;
       }
+
+      retroAudio.playCoinPlin();
+      setState((prev) => ({
+        ...prev,
+        usd: prev.usd - def.costUsd,
+        ownedCosmetics: [...prev.ownedCosmetics, cosmeticId],
+        equippedCosmetics: [...prev.equippedCosmetics, cosmeticId],
+      }));
+      notify(`¡Desbloqueaste y equipaste ${def.name}!`, 'success');
     },
     [notify]
   );
@@ -1420,6 +1543,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
   const resetProgress = useCallback(async () => {
     const uid = user?.uid ?? 'guest_local';
     const fresh = await services.persistence.resetState(uid);
+    services.investorRanking.invalidateCache();
     setState(fresh);
     prevRoomTierIdRef.current = computeGameMetrics(fresh).roomTier.id;
     prevPowerCutRef.current = false;
@@ -1444,6 +1568,8 @@ export function useBitogranjaGame(simulationActive: boolean) {
     claimDailyGoal,
     payElectricityBill,
     toggleAutoPayPower,
+    unlockAutoPayWithVirtualUsd,
+    upgradeOfflineHourWithVirtualUsd,
     sellBtoForUsd,
     buyBtoWithUsd,
     openLeveragedPosition,
@@ -1451,6 +1577,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
     buyHardware,
     sellHardwareUnit,
     startRepairHardware,
+    speedUpRepair,
     upgradeHardwareFirmware,
     buyCooling,
     buyProperty,

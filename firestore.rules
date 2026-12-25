@@ -1,0 +1,122 @@
+rules_version = '2';
+
+/**
+ * Bitogranja — Cloud Firestore Security Rules
+ *
+ * Principio de seguridad:
+ * - Los saldos económicos (usd / Dólar Virtual, bitocoins, uncollectedBto),
+ *   el contador acumulativo de aportes reales (totalAportes / nivelInversor) y
+ *   los entitlements de Google Play Billing (adsRemoved, autoPayPowerUnlocked,
+ *   offlineHoursLevel) NUNCA pueden ser modificados directamente desde el cliente.
+ * - Solo el backend confiable (Cloud Functions con Firebase Admin SDK tras
+ *   verificar recibos de Google Play Billing o procesar acciones de servidor)
+ *   puede mutar estos campos.
+ */
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Campos críticos protegidos: solo modificables mediante Cloud Functions / Admin SDK
+    function protectedEconomicFields() {
+      return [
+        'usd',
+        'bitocoins',
+        'uncollectedBto',
+        'totalUsdEarned',
+        'totalBitocoinsEarned',
+        'totalAportes',
+        'nivelInversor',
+        'adsRemoved',
+        'autoPayPowerUnlocked',
+        'offlineHoursLevel',
+        'ownedSkins',
+        'ownedCosmetics',
+        'ownedProperties',
+        'rentedProperties',
+        'ownedHardware',
+        'ownedCooling',
+        'activeStakes',
+        'openPositions',
+        'tradingScore'
+      ];
+    }
+
+    // Perfil y estado del jugador (/users/{uid})
+    match /users/{uid} {
+      // El usuario solo lee su propio documento (el cliente usa caché local para minimizar lecturas)
+      allow read: if isOwner(uid);
+
+      // Creación inicial controlada: impide inyectar saldos, aportes o unlocks falsos
+      allow create: if isOwner(uid)
+        && request.resource.data.playerId == uid
+        && request.resource.data.usd == 120
+        && request.resource.data.bitocoins == 15
+        && request.resource.data.uncollectedBto == 0
+        && request.resource.data.totalAportes == 0
+        && request.resource.data.nivelInversor == 0
+        && request.resource.data.adsRemoved == false
+        && request.resource.data.autoPayPowerUnlocked == false
+        && request.resource.data.offlineHoursLevel == 0
+        && request.resource.data.playerName is string
+        && request.resource.data.playerName.size() >= 2
+        && request.resource.data.playerName.size() <= 16;
+
+      // El cliente únicamente puede actualizar preferencias no económicas (nombre, skin equipada, toggles UI)
+      allow update: if isOwner(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(protectedEconomicFields())
+        && request.resource.data.playerId == resource.data.playerId
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['playerName'])
+          || (
+            request.resource.data.playerName is string
+            && request.resource.data.playerName.size() >= 2
+            && request.resource.data.playerName.size() <= 16
+          )
+        );
+
+      // Borrado bloqueado desde cliente (gestionado vía Cloud Function de cierre de cuenta)
+      allow delete: if false;
+    }
+
+    // Ranking Global de Inversores (/investor_rankings/{uid})
+    // Solo lectura para clientes autenticados; escritura exclusiva de Cloud Functions
+    // (verifyPlayBillingPurchase actualiza totalAportes y nivelInversor atómicamente).
+    match /investor_rankings/{uid} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // Tabla de Líderes general (/leaderboard/{uid})
+    // Solo lectura para clientes; actualizada por Cloud Functions para evitar manipulación.
+    match /leaderboard/{uid} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // Registro inmutable de recibos validados de Google Play Billing (/play_billing_receipts/{txId})
+    match /play_billing_receipts/{txId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    // Listados inmobiliarios P2P entre jugadores (/p2p_listings/{listingId})
+    // Lectura permitida; creación/aceptación procesada por Cloud Function transaccional
+    // para garantizar transferencia atómica de Dólar Virtual y escritura de propiedad.
+    match /p2p_listings/{listingId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // Cualquier otra colección denegada por defecto
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

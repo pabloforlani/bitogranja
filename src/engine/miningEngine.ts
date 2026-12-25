@@ -10,6 +10,7 @@ import {
   ELECTRICITY_USD_PER_KW_PER_SEC,
   generateInitialP2PListings,
   HARDWARE_CATALOG,
+  INVESTOR_TIERS_CATALOG,
   MAP_ZONES_CATALOG,
   MAX_BIOS_UPGRADES_PER_TYPE,
   MAX_MACHINES_PER_TYPE_PER_SITE,
@@ -22,12 +23,13 @@ import {
 import type {
   GameMetrics,
   GameState,
+  InvestorTierDef,
   OfflineEarningsSummary,
   RoomTierDef,
 } from '../models/game';
 import { createInitialMarketState } from './marketEngine';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export function getXpForLevel(level: number): number {
   if (level <= 1) return 0;
@@ -50,6 +52,20 @@ export function getRoomTierForLevel(level: number): RoomTierDef {
     }
   }
   return current;
+}
+
+export function computeInvestorTier(totalAportes: number): InvestorTierDef {
+  let current = INVESTOR_TIERS_CATALOG[0];
+  for (const tier of INVESTOR_TIERS_CATALOG) {
+    if (totalAportes >= tier.minAporteTotal) {
+      current = tier;
+    }
+  }
+  return current;
+}
+
+export function getNextInvestorTier(currentLevel: number): InvestorTierDef | null {
+  return INVESTOR_TIERS_CATALOG.find((t) => t.level === currentLevel + 1) ?? null;
 }
 
 export function getNextUnlockLabel(level: number): string {
@@ -95,6 +111,17 @@ export function getRepairQuote(defId: string): { costUsd: number; durationSec: n
   return { costUsd, durationSec };
 }
 
+/** Virtual USD cost to instantly finish an active repair job */
+export function getRepairSpeedUpCostUsd(remainingSec: number, baseRepairCostUsd: number): number {
+  const timeFactor = Math.max(1, Math.ceil(remainingSec / 25));
+  return Math.max(15, Math.round(baseRepairCostUsd * 0.45 + timeFactor * 8));
+}
+
+/** Virtual USD cost to extend offline mining cap by +1h without IAP */
+export function getOfflineHourVirtualUsdCost(currentLevel: number): number {
+  return Math.round(1600 * Math.pow(1.68, Math.max(0, currentLevel)));
+}
+
 export function computeThermalBreakChance(temperature: number, stressCount: number): number {
   if (temperature < OVERHEAT_THRESHOLD_C) return 0;
   const excessSeverity =
@@ -122,9 +149,11 @@ export function createInitialGameState(
     playerName,
     bitocoins: 15,
     uncollectedBto: 0,
-    usd: 18,
+    usd: 120,
     totalBitocoinsEarned: 15,
-    totalUsdEarned: 18,
+    totalUsdEarned: 120,
+    totalAportes: 0,
+    nivelInversor: 0,
     totalPowerPaidUsd: 0,
     electricityBillUsd: 0,
     overdueBillUsd: 0,
@@ -137,7 +166,6 @@ export function createInitialGameState(
     offlineHoursLevel: 0,
     harvestBoostUntil: 0,
     energyBoostUntil: 0,
-    neonGems: 40,
     cryoCharges: 2,
     xp: 0,
     level: 1,
@@ -323,6 +351,9 @@ export function computeGameMetrics(state: GameState, nowMs: number = Date.now())
   const span = Math.max(1, nextLevelXp - currentLevelXpStart);
   const levelProgress = Math.min(1, Math.max(0, (state.xp - currentLevelXpStart) / span));
 
+  const investorTier = computeInvestorTier(state.totalAportes);
+  const nextInvestorTier = getNextInvestorTier(investorTier.level);
+
   return {
     rawHashrateMhs,
     effectiveHashrateMhs,
@@ -352,6 +383,8 @@ export function computeGameMetrics(state: GameState, nowMs: number = Date.now())
     dailyP2PRentIncomeUsd,
     offlineHoursCap: BASE_OFFLINE_HOURS + state.offlineHoursLevel,
     leaderboardPoints: computeLeaderboardPoints(state),
+    investorTier,
+    nextInvestorTier,
     heatGenerationPerSec: adjustedHeatGen,
     coolingPowerPerSec,
     netTempDeltaPerSec,

@@ -3,6 +3,7 @@ import { retroAudio } from './audio/retroAudio';
 import { AdBannerBar, InterstitialAdModal } from './components/AdsOverlay';
 import { BottomNav } from './components/BottomNav';
 import { OfflineModal, SystemInfoModal } from './components/GameModals';
+import { InvestorRankingModal } from './components/InvestorRankingModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { LoadingScreen } from './components/LoadingScreen';
 import { StakingModal } from './components/StakingModal';
@@ -24,6 +25,7 @@ export const App: React.FC = () => {
   const [muted, setMuted] = useState<boolean>(() => retroAudio.isMuted());
   const [stakingOpen, setStakingOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [investorRankingOpen, setInvestorRankingOpen] = useState(false);
   const [systemInfoOpen, setSystemInfoOpen] = useState(false);
 
   const game = useBitogranjaGame(screen === 'playing');
@@ -52,6 +54,11 @@ export const App: React.FC = () => {
     },
     [activeTab, game]
   );
+
+  const handleOpenInvestorRanking = useCallback(() => {
+    retroAudio.playClick();
+    setInvestorRankingOpen(true);
+  }, []);
 
   const handleBuyRemoveAds = useCallback(() => {
     void game.purchaseIapPackage(REMOVE_ADS_PACKAGE.sku);
@@ -118,6 +125,7 @@ export const App: React.FC = () => {
                   onBuyHardware={game.buyHardware}
                   onSellHardware={game.sellHardwareUnit}
                   onRepairHardware={game.startRepairHardware}
+                  onSpeedUpRepair={game.speedUpRepair}
                   onUpgradeHardware={game.upgradeHardwareFirmware}
                   onBuyCooling={game.buyCooling}
                   onGoToMap={() => handleSelectTab('map')}
@@ -133,6 +141,7 @@ export const App: React.FC = () => {
                   onAcceptP2PListing={game.acceptP2PListing}
                   onTogglePropertyRentOut={game.togglePropertyRentOut}
                   onSellOwnedProperty={game.sellOwnedProperty}
+                  onOpenInvestorRanking={handleOpenInvestorRanking}
                 />
               )}
 
@@ -155,8 +164,11 @@ export const App: React.FC = () => {
                     void game.purchaseIapPackage(sku);
                   }}
                   onToggleAutoPayPower={game.toggleAutoPayPower}
+                  onUnlockAutoPayWithUsd={game.unlockAutoPayWithVirtualUsd}
+                  onUpgradeOfflineWithUsd={game.upgradeOfflineHourWithVirtualUsd}
                   onBuyOrEquipSkin={game.buyOrEquipSkin}
                   onBuyOrToggleCosmetic={game.buyOrToggleCosmetic}
+                  onOpenInvestorRanking={handleOpenInvestorRanking}
                 />
               )}
             </main>
@@ -203,6 +215,17 @@ export const App: React.FC = () => {
                 setLeaderboardOpen(false);
               }}
               onUpdatePlayerName={game.updatePlayerName}
+            />
+
+            <InvestorRankingModal
+              open={investorRankingOpen}
+              state={game.state}
+              metrics={game.metrics}
+              onClose={() => {
+                retroAudio.playClick();
+                setInvestorRankingOpen(false);
+              }}
+              onGoToShop={() => handleSelectTab('shop')}
             />
 
             <StakingModal

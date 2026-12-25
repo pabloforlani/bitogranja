@@ -7,7 +7,11 @@ import type { IBillingService, IRewardedAdService } from './contracts';
  * - Remove Forced Ads ($0.50)
  * - Auto-Pay Power Debit ($1.99)
  * - Tiered +1h Offline Mining upgrades (bitogranja_offline_hour_lvl_N)
- * - Gem mini-purchases ($0.50 - $4.99)
+ * - Virtual USD booster packs ($0.50 - $4.99)
+ *
+ * In production, purchaseToken is sent to Cloud Function `verifyPlayBillingPurchase`
+ * which verifies the receipt with Google Play Developer API and atomically updates
+ * `usd`, entitlements, `totalAportes`, and `nivelInversor` in Firestore.
  */
 export class SimulatedGooglePlayBillingService implements IBillingService {
   public readonly providerName = 'SimulatedGooglePlayBilling';
@@ -34,12 +38,13 @@ export class SimulatedGooglePlayBillingService implements IBillingService {
       };
     }
 
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await new Promise((resolve) => setTimeout(resolve, 550));
 
     return {
       success: true,
       sku,
       transactionId: `GPA.SIM-${Date.now()}-${Math.floor(Math.random() * 9999)}`,
+      validatedAporte: pkg.priceUsd,
     };
   }
 
@@ -50,7 +55,7 @@ export class SimulatedGooglePlayBillingService implements IBillingService {
 
 /**
  * Simulated Google AdMob Rewarded Video service.
- * Always optional — even when the user bought Remove Forced Ads!
+ * Always optional — even when the user bought Remove Forced Ads.
  */
 export class SimulatedRewardedAdService implements IRewardedAdService {
   public readonly providerName = 'SimulatedAdMobRewarded';

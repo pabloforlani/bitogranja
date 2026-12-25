@@ -14,6 +14,7 @@ import {
   getHardwareUnitCostUsd,
   getHardwareUpgradeCostUsd,
   getRepairQuote,
+  getRepairSpeedUpCostUsd,
 } from '../../engine/miningEngine';
 import type {
   DailyGoalItem,
@@ -36,6 +37,7 @@ interface FarmTabProps {
   onBuyHardware: (id: string) => void;
   onSellHardware: (id: string) => void;
   onRepairHardware: (id: string) => void;
+  onSpeedUpRepair: (repairJobId: string) => void;
   onUpgradeHardware: (id: string) => void;
   onBuyCooling: (id: string) => void;
   onGoToMap: () => void;
@@ -53,6 +55,7 @@ export const FarmTab: React.FC<FarmTabProps> = ({
   onBuyHardware,
   onSellHardware,
   onRepairHardware,
+  onSpeedUpRepair,
   onUpgradeHardware,
   onBuyCooling,
   onGoToMap,
@@ -545,12 +548,21 @@ export const FarmTab: React.FC<FarmTabProps> = ({
                           const remSec = Math.max(0, Math.ceil((job.finishesAt - nowMs) / 1000));
                           const totalSec = Math.max(1, (job.finishesAt - job.startedAt) / 1000);
                           const pct = Math.min(100, Math.max(4, ((totalSec - remSec) / totalSec) * 100));
+                          const speedCost = getRepairSpeedUpCostUsd(remSec, job.costUsd);
                           return (
-                            <div key={job.id} className="flex items-center gap-2 text-[8px]">
+                            <div key={job.id} className="flex items-center gap-1.5 text-[8px]">
                               <span className="text-[#ffe45e] shrink-0">🔧 {formatDuration(remSec)}</span>
                               <div className="h-2 flex-1 border border-[#243052] bg-[#060812]">
                                 <div className="h-full bg-[#ffe45e]" style={{ width: `${pct}%` }} />
                               </div>
+                              <button
+                                type="button"
+                                disabled={state.usd < speedCost}
+                                onClick={() => onSpeedUpRepair(job.id)}
+                                className="pixel-btn shrink-0 bg-[#146e48] px-1.5 py-0.5 font-pixel-title text-[6px] text-[#e6fff2]"
+                              >
+                                ⚡ {formatUsd(speedCost, 0)}
+                              </button>
                             </div>
                           );
                         })}
@@ -629,7 +641,7 @@ export const FarmTab: React.FC<FarmTabProps> = ({
                 MICROOBJETIVOS DIARIOS
               </h2>
               <p className="font-pixel-ui text-[8px] text-[#99f6ff]">
-                Completá misiones cada día para acelerar tu nivel y ganar Gemas
+                Completá misiones cada día para acelerar tu nivel y sumar Dólar Virtual
               </p>
             </div>
             <button
@@ -670,7 +682,7 @@ export const FarmTab: React.FC<FarmTabProps> = ({
                   </div>
                   <div className="mt-2 flex items-center justify-between">
                     <span className="font-pixel-ui text-[9px] text-[#ffe45e]">
-                      +{formatUsd(goal.rewardUsd, 0)} · +{goal.rewardXp} XP · +{goal.rewardGems} GEM
+                      +{formatUsd(goal.rewardUsd, 0)} USD · +{goal.rewardXp} XP
                     </span>
                     {goal.claimed ? (
                       <span className="font-pixel-title text-[8px] text-[#24f58c]">✓ COBRADO</span>

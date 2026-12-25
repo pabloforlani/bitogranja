@@ -134,7 +134,7 @@ export const InterstitialAdModal: React.FC<InterstitialAdModalProps> = ({
 
         <div className="flex flex-col items-center p-5 text-center">
           <img
-            src="./assets/icons/shop_gem.png"
+            src="./assets/icons/usd.png"
             alt=""
             className="pixelated mb-3 h-14 w-14 animate-float-slow"
           />
@@ -144,7 +144,7 @@ export const InterstitialAdModal: React.FC<InterstitialAdModalProps> = ({
           <p className="mt-2 font-pixel-ui text-[10px] leading-relaxed text-[#8da3cc]">
             Eliminá el banner fijo y los intersticiales entre Mapa y Mercado para siempre (los
             videos opcionales con recompensa siguen disponibles) y recibí{' '}
-            <strong className="text-[#99f6ff]">+25 Gemas</strong> de regalo.
+            <strong className="text-[#24f58c]">+$250 USD virtuales</strong> de regalo.
           </p>
 
           <button

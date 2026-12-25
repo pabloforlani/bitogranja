@@ -59,11 +59,11 @@ export const TopHud: React.FC<TopHudProps> = ({
             </div>
           </div>
 
-          {/* USD Balance */}
+          {/* Virtual USD Balance */}
           <div className="flex items-center gap-1.5 min-w-0 border-l border-[#243052] pl-2">
             <img
               src="./assets/icons/usd.png"
-              alt="Dólares USD"
+              alt="Dólar Virtual"
               className="pixelated h-6 w-6 shrink-0"
             />
             <div className="min-w-0 leading-tight">
@@ -73,9 +73,8 @@ export const TopHud: React.FC<TopHudProps> = ({
               >
                 {formatUsd(state.usd, 2)}
               </div>
-              <div className="flex items-center gap-1 font-pixel-ui text-[8px] text-[#99f6ff]">
-                <img src="./assets/icons/shop_gem.png" alt="" className="pixelated h-2.5 w-2.5" />
-                <span>{state.neonGems}</span>
+              <div className="font-pixel-ui text-[7px] text-[#8da3cc]">
+                USD VIRTUAL
               </div>
             </div>
           </div>

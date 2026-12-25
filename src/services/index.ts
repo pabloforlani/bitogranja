@@ -6,10 +6,12 @@ import {
 import type {
   IAuthService,
   IBillingService,
+  IInvestorRankingService,
   ILeaderboardService,
   IPersistenceService,
   IRewardedAdService,
 } from './contracts';
+import { CachedInvestorRankingService } from './investorRankingService';
 import { LocalLeaderboardService } from './leaderboardService';
 import { LocalStoragePersistenceService } from './persistenceService';
 
@@ -19,6 +21,7 @@ export interface ServiceRegistry {
   billing: IBillingService;
   ads: IRewardedAdService;
   leaderboard: ILeaderboardService;
+  investorRanking: IInvestorRankingService;
 }
 
 export const services: ServiceRegistry = {
@@ -27,4 +30,5 @@ export const services: ServiceRegistry = {
   billing: new SimulatedGooglePlayBillingService(),
   ads: new SimulatedRewardedAdService(),
   leaderboard: new LocalLeaderboardService(),
+  investorRanking: new CachedInvestorRankingService(),
 };

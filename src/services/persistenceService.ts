@@ -133,6 +133,12 @@ export class LocalStoragePersistenceService implements IPersistenceService {
             : base.totalUsdEarned) + migratedBonusUsd,
         totalAportes,
         nivelInversor: derivedInvestorLevel,
+        decorationPoints:
+          typeof parsed.decorationPoints === 'number' && Number.isFinite(parsed.decorationPoints)
+            ? Math.max(0, Math.floor(parsed.decorationPoints))
+            : 0,
+        minigameBoostUntil:
+          typeof parsed.minigameBoostUntil === 'number' ? parsed.minigameBoostUntil : 0,
         totalPowerPaidUsd:
           typeof parsed.totalPowerPaidUsd === 'number' && Number.isFinite(parsed.totalPowerPaidUsd)
             ? parsed.totalPowerPaidUsd
@@ -200,8 +206,14 @@ export class LocalStoragePersistenceService implements IPersistenceService {
         openPositions: Array.isArray(parsed.openPositions) ? parsed.openPositions : [],
         ownedSkins: Array.isArray(parsed.ownedSkins) ? parsed.ownedSkins : [],
         equippedSkinId: typeof parsed.equippedSkinId === 'string' ? parsed.equippedSkinId : null,
-        ownedCosmetics: Array.isArray(parsed.ownedCosmetics) ? parsed.ownedCosmetics : [],
-        equippedCosmetics: Array.isArray(parsed.equippedCosmetics) ? parsed.equippedCosmetics : [],
+        ownedCosmetics:
+          Array.isArray(parsed.ownedCosmetics) && parsed.ownedCosmetics.length > 0
+            ? parsed.ownedCosmetics
+            : ['cosmetic_plant'],
+        equippedCosmetics:
+          Array.isArray(parsed.equippedCosmetics) && parsed.equippedCosmetics.length > 0
+            ? parsed.equippedCosmetics
+            : ['cosmetic_plant'],
         totalHashesComputed:
           typeof parsed.totalHashesComputed === 'number' &&
           Number.isFinite(parsed.totalHashesComputed)

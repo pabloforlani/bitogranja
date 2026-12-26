@@ -6,27 +6,30 @@ import { OfflineModal, SystemInfoModal } from './components/GameModals';
 import { InvestorRankingModal } from './components/InvestorRankingModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { LoadingScreen } from './components/LoadingScreen';
+import { MinigameModal } from './components/MinigameModal';
 import { StakingModal } from './components/StakingModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TopHud } from './components/TopHud';
 import { FarmTab } from './components/tabs/FarmTab';
 import { MapTab } from './components/tabs/MapTab';
 import { MarketTab } from './components/tabs/MarketTab';
+import { MinigamesTab } from './components/tabs/MinigamesTab';
 import { ShopTab } from './components/tabs/ShopTab';
 import { REMOVE_ADS_PACKAGE } from './data/catalog';
 import { useBitogranjaGame } from './hooks/useBitogranjaGame';
-import type { MainNavTab } from './models/game';
+import type { MainNavTab, MinigameType } from './models/game';
 
 type AppScreen = 'loading' | 'title' | 'playing';
 
 export const App: React.FC = () => {
   const [screen, setScreen] = useState<AppScreen>('loading');
-  const [activeTab, setActiveTab] = useState<MainNavTab>('farm');
+  const [activeTab, setActiveTab] = useState<MainNavTab>('map');
   const [muted, setMuted] = useState<boolean>(() => retroAudio.isMuted());
   const [stakingOpen, setStakingOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [investorRankingOpen, setInvestorRankingOpen] = useState(false);
   const [systemInfoOpen, setSystemInfoOpen] = useState(false);
+  const [activeMinigame, setActiveMinigame] = useState<MinigameType | null>(null);
 
   const game = useBitogranjaGame(screen === 'playing');
 
@@ -58,6 +61,11 @@ export const App: React.FC = () => {
   const handleOpenInvestorRanking = useCallback(() => {
     retroAudio.playClick();
     setInvestorRankingOpen(true);
+  }, []);
+
+  const handleLaunchMinigame = useCallback((type: MinigameType) => {
+    retroAudio.playClick();
+    setActiveMinigame(type);
   }, []);
 
   const handleBuyRemoveAds = useCallback(() => {
@@ -101,6 +109,7 @@ export const App: React.FC = () => {
                 retroAudio.playClick();
                 setLeaderboardOpen(true);
               }}
+              onOpenInvestorRanking={handleOpenInvestorRanking}
               onOpenSystemInfo={() => {
                 retroAudio.playClick();
                 setSystemInfoOpen(true);
@@ -108,7 +117,7 @@ export const App: React.FC = () => {
               onOpenMarketTab={() => handleSelectTab('market')}
             />
 
-            {/* Main 4-Tab Content Area */}
+            {/* Main View Area */}
             <main className="relative flex flex-1 flex-col overflow-hidden">
               {activeTab === 'farm' && (
                 <FarmTab
@@ -129,6 +138,8 @@ export const App: React.FC = () => {
                   onUpgradeHardware={game.upgradeHardwareFirmware}
                   onBuyCooling={game.buyCooling}
                   onGoToMap={() => handleSelectTab('map')}
+                  onInteractDecoration={game.interactWithDecoration}
+                  onLaunchMinigame={handleLaunchMinigame}
                 />
               )}
 
@@ -142,6 +153,15 @@ export const App: React.FC = () => {
                   onTogglePropertyRentOut={game.togglePropertyRentOut}
                   onSellOwnedProperty={game.sellOwnedProperty}
                   onOpenInvestorRanking={handleOpenInvestorRanking}
+                />
+              )}
+
+              {activeTab === 'minigames' && (
+                <MinigamesTab
+                  state={game.state}
+                  metrics={game.metrics}
+                  onLaunchMinigame={handleLaunchMinigame}
+                  onGoToDecorShop={() => handleSelectTab('shop')}
                 />
               )}
 
@@ -169,6 +189,7 @@ export const App: React.FC = () => {
                   onBuyOrEquipSkin={game.buyOrEquipSkin}
                   onBuyOrToggleCosmetic={game.buyOrToggleCosmetic}
                   onOpenInvestorRanking={handleOpenInvestorRanking}
+                  onLaunchMinigame={handleLaunchMinigame}
                 />
               )}
             </main>
@@ -180,12 +201,13 @@ export const App: React.FC = () => {
               onRemoveAds={handleBuyRemoveAds}
             />
 
-            {/* Fixed 4-Tab Bottom Navigation Bar */}
+            {/* Stylized Floating Pixel-Art Bottom Navigation (4 Buttons) */}
             <BottomNav
               activeTab={activeTab}
+              shopDiscountPct={game.metrics.shopDiscountPct}
               brokenMachinesCount={game.metrics.totalBrokenMachines}
-              openPositionsCount={game.state.openPositions.length}
               claimableGoalsCount={claimableGoalsCount}
+              minigameBoostActive={game.metrics.minigameBoostActive}
               onSelectTab={handleSelectTab}
             />
 
@@ -226,6 +248,12 @@ export const App: React.FC = () => {
                 setInvestorRankingOpen(false);
               }}
               onGoToShop={() => handleSelectTab('shop')}
+            />
+
+            <MinigameModal
+              activeGame={activeMinigame}
+              onClose={() => setActiveMinigame(null)}
+              onComplete={game.completeMinigame}
             />
 
             <StakingModal

@@ -20,6 +20,7 @@ import type {
   DailyGoalItem,
   GameMetrics,
   GameState,
+  MinigameType,
   RewardedAdKind,
 } from '../../models/game';
 import { formatBto, formatDuration, formatHashrate, formatUsd, formatWatts } from '../../utils/format';
@@ -41,6 +42,14 @@ interface FarmTabProps {
   onUpgradeHardware: (id: string) => void;
   onBuyCooling: (id: string) => void;
   onGoToMap: () => void;
+  onInteractDecoration: (
+    cosmeticId: string
+  ) => {
+    pointsAwarded: number;
+    minigameType?: MinigameType;
+    unlockedDiscountPct?: number;
+  };
+  onLaunchMinigame: (type: MinigameType) => void;
 }
 
 export const FarmTab: React.FC<FarmTabProps> = ({
@@ -59,6 +68,8 @@ export const FarmTab: React.FC<FarmTabProps> = ({
   onUpgradeHardware,
   onBuyCooling,
   onGoToMap,
+  onInteractDecoration,
+  onLaunchMinigame,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState<'none' | 'hardware' | 'goals'>('none');
   const [hwSubTab, setHwSubTab] = useState<'rigs' | 'cooling'>('rigs');
@@ -141,11 +152,28 @@ export const FarmTab: React.FC<FarmTabProps> = ({
           </span>
         </div>
 
-        <div className="mt-1 h-2.5 w-full border border-[#243052] bg-[#050712] p-[1px]">
-          <div
-            className="h-full bg-gradient-to-r from-[#12d6f5] to-[#24f58c] transition-all duration-300"
-            style={{ width: `${Math.max(4, Math.round(metrics.levelProgress * 100))}%` }}
-          />
+        <div className="mt-1 grid grid-cols-2 gap-2">
+          <div className="h-2.5 w-full border border-[#243052] bg-[#050712] p-[1px]">
+            <div
+              className="h-full bg-gradient-to-r from-[#12d6f5] to-[#24f58c] transition-all duration-300"
+              style={{ width: `${Math.max(4, Math.round(metrics.levelProgress * 100))}%` }}
+            />
+          </div>
+          <div className="flex items-center gap-1">
+            <div className="h-2.5 flex-1 border border-[#4d3c14] bg-[#050712] p-[1px]">
+              <div
+                className="h-full transition-all duration-300"
+                style={{
+                  width: `${Math.max(5, Math.round(metrics.decorStyleProgress * 100))}%`,
+                  backgroundColor: metrics.decorStyleTier.accentColor,
+                }}
+              />
+            </div>
+            <span className="shrink-0 font-pixel-title text-[6px] text-[#ffe45e]">
+              ✨{state.decorationPoints}
+              {metrics.shopDiscountPct > 0 ? ` (-${metrics.shopDiscountPct}%)` : ''}
+            </span>
+          </div>
         </div>
 
         {/* Compact Daily Micro-Goal Strip */}
@@ -186,8 +214,14 @@ export const FarmTab: React.FC<FarmTabProps> = ({
         )}
       </div>
 
-      {/* Full-Screen Animated Mining Stage with Harvest Particles */}
-      <MiningRoomStage state={state} metrics={metrics} particles={particles} />
+      {/* Full-Screen Animated Mining Stage with Interactive 2.5D Decorations & Harvest Particles */}
+      <MiningRoomStage
+        state={state}
+        metrics={metrics}
+        particles={particles}
+        onInteractDecoration={onInteractDecoration}
+        onLaunchMinigame={onLaunchMinigame}
+      />
 
       {/* Harvest Action + Compact Telemetry & Optional Rewarded Video Boosts */}
       <div className="pixel-panel relative z-20 flex flex-col gap-2 px-3 py-2">

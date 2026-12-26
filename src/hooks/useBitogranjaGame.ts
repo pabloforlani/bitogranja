@@ -30,6 +30,8 @@ import {
   stepMarketTick,
 } from '../engine/marketEngine';
 import {
+  applyShopDiscount,
+  computeDecorationStyleMetrics,
   computeGameMetrics,
   computeInvestorTier,
   computeLevelFromXp,
@@ -53,6 +55,7 @@ import type {
   LeverageOption,
   LeveragedPosition,
   MainNavTab,
+  MinigameType,
   OfflineEarningsSummary,
   OwnedProperty,
   P2PPropertyListing,
@@ -1465,20 +1468,28 @@ export function useBitogranjaGame(simulationActive: boolean) {
         return;
       }
 
-      if (curr.usd < skin.costUsd) {
+      const discountPct = computeDecorationStyleMetrics(curr.decorationPoints ?? 0).discountPct;
+      const finalSkinCost = applyShopDiscount(skin.costUsd, discountPct);
+
+      if (curr.usd < finalSkinCost) {
         retroAudio.playError();
-        notify(`Necesitás ${formatUsd(skin.costUsd, 0)} USD virtuales.`, 'error');
+        notify(`Necesitás ${formatUsd(finalSkinCost, 0)} USD virtuales.`, 'error');
         return;
       }
 
       retroAudio.playCoinPlin();
       setState((prev) => ({
         ...prev,
-        usd: prev.usd - skin.costUsd,
+        usd: prev.usd - finalSkinCost,
         ownedSkins: [...prev.ownedSkins, skinId],
         equippedSkinId: skinId,
       }));
-      notify(`¡Desbloqueaste y equipaste la skin ${skin.name}!`, 'success');
+      notify(
+        discountPct > 0
+          ? `¡Desbloqueaste ${skin.name} con -${discountPct}% de descuento!`
+          : `¡Desbloqueaste y equipaste la skin ${skin.name}!`,
+        'success'
+      );
     },
     [notify]
   );
@@ -1502,20 +1513,131 @@ export function useBitogranjaGame(simulationActive: boolean) {
         return;
       }
 
-      if (curr.usd < def.costUsd) {
+      const discountPct = computeDecorationStyleMetrics(curr.decorationPoints ?? 0).discountPct;
+      const finalCost = applyShopDiscount(def.costUsd, discountPct);
+
+      if (curr.usd < finalCost) {
         retroAudio.playError();
-        notify(`Necesitás ${formatUsd(def.costUsd, 0)} USD virtuales.`, 'error');
+        notify(`Necesitás ${formatUsd(finalCost, 0)} USD virtuales.`, 'error');
         return;
       }
 
       retroAudio.playCoinPlin();
       setState((prev) => ({
         ...prev,
-        usd: prev.usd - def.costUsd,
+        usd: prev.usd - finalCost,
         ownedCosmetics: [...prev.ownedCosmetics, cosmeticId],
         equippedCosmetics: [...prev.equippedCosmetics, cosmeticId],
+        decorationPoints: (prev.decorationPoints ?? 0) + 15,
       }));
-      notify(`¡Desbloqueaste y equipaste ${def.name}!`, 'success');
+      notify(
+        def.minigameType
+          ? `¡Compraste ${def.name} (+15 Pts Estilo) y desbloqueaste su Minijuego!`
+          : `¡Desbloqueaste ${def.name} (+15 Pts Estilo)!`,
+        'success'
+      );
+    },
+    [notify]
+  );
+
+  /** Interactive 2.5D decoration tap: grants +10 Pts Decoración and opens minigame if supported */
+  const decorTapCooldownsRef = useRef<Record<string, number>>({});
+  const interactWithDecoration = useCallback(
+    (
+      cosmeticId: string
+    ): {
+      pointsAwarded: number;
+      minigameType?: MinigameType;
+      unlockedDiscountPct?: number;
+    } => {
+      const def = COSMETICS_CATALOG.find((c) => c.id === cosmeticId);
+      if (!def) return { pointsAwarded: 0 };
+
+      const now = Date.now();
+      const lastTap = decorTapCooldownsRef.current[cosmeticId] ?? 0;
+      const onCooldown = now - lastTap < 4000;
+
+      let pointsAwarded = 0;
+      let unlockedDiscountPct: number | undefined;
+
+      if (!onCooldown) {
+        decorTapCooldownsRef.current[cosmeticId] = now;
+        pointsAwarded = def.pointsOnTap;
+        const curr = stateRef.current;
+        const prevDiscount = computeDecorationStyleMetrics(curr.decorationPoints ?? 0).discountPct;
+        const nextPoints = (curr.decorationPoints ?? 0) + pointsAwarded;
+        const nextDiscount = computeDecorationStyleMetrics(nextPoints).discountPct;
+
+        retroAudio.playCoinPlin();
+        setState((prev) => ({
+          ...prev,
+          decorationPoints: (prev.decorationPoints ?? 0) + pointsAwarded,
+        }));
+
+        if (nextDiscount > prevDiscount) {
+          unlockedDiscountPct = nextDiscount;
+          notify(
+            `¡Nuevo nivel de estilo! -${nextDiscount}% DESCUENTO EN TIENDA activado.`,
+            'success'
+          );
+        }
+      } else {
+        retroAudio.playClick();
+      }
+
+      return {
+        pointsAwarded,
+        minigameType: def.minigameType,
+        unlockedDiscountPct,
+      };
+    },
+    [notify]
+  );
+
+  /** Rewards from completing a fast decorative minigame (Circuit Repair, Mining Puzzle, Pixel Arcade) */
+  const completeMinigame = useCallback(
+    (type: MinigameType, score: number) => {
+      const clampedScore = Math.max(1, Math.min(100, Math.round(score)));
+      const bonusPoints = Math.round(30 + clampedScore * 0.45);
+      const curr = stateRef.current;
+      const rewardUsd = Math.max(45, Math.round((35 + curr.level * 18) * (0.7 + clampedScore / 100)));
+      const rewardXp = Math.round(35 + clampedScore * 0.6);
+      const prevDiscount = computeDecorationStyleMetrics(curr.decorationPoints ?? 0).discountPct;
+      const nextDiscount = computeDecorationStyleMetrics(
+        (curr.decorationPoints ?? 0) + bonusPoints
+      ).discountPct;
+
+      retroAudio.playUpgrade();
+      setState((prev) => {
+        const nextXp = prev.xp + rewardXp;
+        return {
+          ...prev,
+          usd: prev.usd + rewardUsd,
+          totalUsdEarned: prev.totalUsdEarned + rewardUsd,
+          xp: nextXp,
+          level: computeLevelFromXp(nextXp),
+          decorationPoints: (prev.decorationPoints ?? 0) + bonusPoints,
+          minigameBoostUntil: Date.now() + 120_000, // +50% hashrate for 2 min
+        };
+      });
+
+      const titleMap: Record<MinigameType, string> = {
+        circuit_repair: 'Reparación de Circuitos',
+        mining_puzzle: 'Puzzle de Minería',
+        pixel_arcade: 'Arcade Pixel',
+      };
+
+      if (nextDiscount > prevDiscount) {
+        notify(
+          `¡${titleMap[type]} superado! +${bonusPoints} Pts · +${formatUsd(rewardUsd, 0)} · -${nextDiscount}% TIENDA +50% Hash (2m)`,
+          'success'
+        );
+      } else {
+        notify(
+          `¡${titleMap[type]} superado! +${bonusPoints} Pts Decoración · +${formatUsd(rewardUsd, 0)} · +50% Hash (2m)`,
+          'success'
+        );
+      }
     },
     [notify]
   );
@@ -1590,6 +1712,8 @@ export function useBitogranjaGame(simulationActive: boolean) {
     purchaseIapPackage,
     buyOrEquipSkin,
     buyOrToggleCosmetic,
+    interactWithDecoration,
+    completeMinigame,
     updatePlayerName,
     dismissOfflineSummary,
     closeInterstitial,

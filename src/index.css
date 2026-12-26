@@ -195,6 +195,138 @@
   animation: sheetSlideUp 0.2s ease-out forwards;
 }
 
+/* 2.5D Isometric Power Cable Flow, Urban Life & Interactive Decoration Animations */
+@keyframes cableFlow {
+  0% {
+    stroke-dashoffset: 32;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes isoTrafficSE {
+  0% {
+    transform: translate(-18px, -10px);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(115px, 66px);
+    opacity: 0;
+  }
+}
+
+@keyframes isoTrafficSW {
+  0% {
+    transform: translate(115px, -12px);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-22px, 68px);
+    opacity: 0;
+  }
+}
+
+@keyframes exhaustDrift {
+  0% {
+    opacity: 0.72;
+    transform: translateY(0px) scale(0.75);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-18px) translateX(5px) scale(1.55);
+  }
+}
+
+@keyframes decorSway {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes decorWater {
+  0%,
+  100% {
+    filter: drop-shadow(0 4px 6px rgba(18, 214, 245, 0.45)) brightness(1);
+    transform: translateY(0px);
+  }
+  50% {
+    filter: drop-shadow(0 6px 12px rgba(153, 246, 255, 0.85)) brightness(1.18);
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes decorNeonPulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 6px rgba(255, 51, 196, 0.55));
+  }
+  50% {
+    filter: drop-shadow(0 0 14px rgba(18, 214, 245, 0.9)) brightness(1.16);
+  }
+}
+
+@keyframes decorTerminalBlink {
+  0%,
+  46%,
+  54%,
+  100% {
+    filter: drop-shadow(0 0 8px rgba(36, 245, 140, 0.65)) brightness(1.06);
+  }
+  50% {
+    filter: drop-shadow(0 0 2px rgba(36, 245, 140, 0.2)) brightness(0.84);
+  }
+}
+
+.animate-cable-flow {
+  animation: cableFlow 1.4s linear infinite;
+}
+
+.animate-iso-car-se {
+  animation: isoTrafficSE 6.5s linear infinite;
+}
+
+.animate-iso-car-sw {
+  animation: isoTrafficSW 7.8s linear infinite;
+}
+
+.animate-exhaust-smoke {
+  animation: exhaustDrift 2.2s ease-out infinite;
+}
+
+.animate-decor-sway {
+  transform-origin: bottom center;
+  animation: decorSway 3s ease-in-out infinite;
+}
+
+.animate-decor-water {
+  animation: decorWater 1.8s ease-in-out infinite;
+}
+
+.animate-decor-neon {
+  animation: decorNeonPulse 2s ease-in-out infinite;
+}
+
+.animate-decor-terminal {
+  animation: decorTerminalBlink 2.4s steps(2, end) infinite;
+}
+
 /* Custom sleek pixel scrollbar for bottom store drawer */
 .pixel-scroll::-webkit-scrollbar {
   width: 6px;

@@ -6,7 +6,24 @@ export type RigSpriteKey =
   | 'rig_asic_cluster'
   | 'rig_quantum_cryo';
 
-export type MainNavTab = 'farm' | 'map' | 'market' | 'shop';
+export type MainNavTab = 'farm' | 'map' | 'market' | 'shop' | 'minigames';
+
+export type MinigameType = 'circuit_repair' | 'mining_puzzle' | 'pixel_arcade';
+
+export type DecorAnimationStyle =
+  | 'sway'
+  | 'water'
+  | 'neon_pulse'
+  | 'terminal_blink'
+  | 'float_glow';
+
+export interface DecorationStyleTier {
+  level: number;
+  name: string;
+  minPoints: number;
+  discountPct: number;
+  accentColor: string;
+}
 
 export type RoomTierId = 'gamer_room' | 'tech_garage' | 'mining_warehouse' | 'cryo_datacenter';
 
@@ -267,7 +284,19 @@ export interface CosmeticDef {
   description: string;
   imagePath: string;
   costUsd: number;
-  slot: 'wall_left' | 'wall_right' | 'shelf_left' | 'shelf_right' | 'floor_left' | 'floor_right';
+  slot:
+    | 'wall_left'
+    | 'wall_right'
+    | 'shelf_left'
+    | 'shelf_right'
+    | 'floor_left'
+    | 'floor_right'
+    | 'center_left'
+    | 'center_right';
+  animationStyle: DecorAnimationStyle;
+  pointsOnTap: number;
+  minigameType?: MinigameType;
+  minigameLabel?: string;
 }
 
 export interface GameState {
@@ -285,6 +314,10 @@ export interface GameState {
   totalAportes: number;
   /** Derived Investor Level (0..6, server-only write in Firestore) */
   nivelInversor: number;
+  /** Accumulated style points from interacting with 2.5D decorations & minigames */
+  decorationPoints: number;
+  /** Temporary +50% mining bonus from completing interactive decor minigames */
+  minigameBoostUntil: number;
   totalPowerPaidUsd: number;
   electricityBillUsd: number;
   overdueBillUsd: number;
@@ -338,9 +371,17 @@ export interface GameMetrics {
   zonePowerCostMultiplier: number;
   harvestBoostActive: boolean;
   energyBoostActive: boolean;
+  minigameBoostActive: boolean;
   thermalEfficiency: number;
   isOverheating: boolean;
   isPowerCut: boolean;
+  /** Signed dynamic thermal balance (e.g. -5 deficit, +2 surplus) shown in minimalist Top HUD */
+  coolingBalancePoints: number;
+  /** Progressive automatic shop discount percentage (0%..25%) from Decoration Style Points */
+  shopDiscountPct: number;
+  decorStyleTier: DecorationStyleTier;
+  nextDecorStyleTier: DecorationStyleTier | null;
+  decorStyleProgress: number;
   bitocoinsPerSec: number;
   estimatedUsdPerSec: number;
   netProfitUsdPerSec: number;

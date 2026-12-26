@@ -7,6 +7,7 @@ import {
   BTO_PER_MH_PER_SEC,
   COOLING_CATALOG,
   createDailyGoalsForDate,
+  DECORATION_STYLE_TIERS,
   ELECTRICITY_USD_PER_KW_PER_SEC,
   generateInitialP2PListings,
   HARDWARE_CATALOG,
@@ -21,6 +22,7 @@ import {
   SECONDS_PER_GAME_DAY,
 } from '../data/catalog';
 import type {
+  DecorationStyleTier,
   GameMetrics,
   GameState,
   InvestorTierDef,
@@ -66,6 +68,38 @@ export function computeInvestorTier(totalAportes: number): InvestorTierDef {
 
 export function getNextInvestorTier(currentLevel: number): InvestorTierDef | null {
   return INVESTOR_TIERS_CATALOG.find((t) => t.level === currentLevel + 1) ?? null;
+}
+
+export function computeDecorationStyleMetrics(points: number): {
+  tier: DecorationStyleTier;
+  nextTier: DecorationStyleTier | null;
+  progress: number;
+  discountPct: number;
+} {
+  let tier = DECORATION_STYLE_TIERS[0];
+  for (const candidate of DECORATION_STYLE_TIERS) {
+    if (points >= candidate.minPoints) {
+      tier = candidate;
+    }
+  }
+  const nextTier = DECORATION_STYLE_TIERS.find((t) => t.level === tier.level + 1) ?? null;
+  const progress = nextTier
+    ? Math.min(
+        1,
+        Math.max(0, (points - tier.minPoints) / Math.max(1, nextTier.minPoints - tier.minPoints))
+      )
+    : 1;
+  return {
+    tier,
+    nextTier,
+    progress,
+    discountPct: tier.discountPct,
+  };
+}
+
+export function applyShopDiscount(baseCostUsd: number, discountPct: number): number {
+  if (!Number.isFinite(baseCostUsd) || discountPct <= 0) return baseCostUsd;
+  return Math.max(1, Math.round(baseCostUsd * (1 - discountPct / 100)));
 }
 
 export function getNextUnlockLabel(level: number): string {
@@ -154,6 +188,8 @@ export function createInitialGameState(
     totalUsdEarned: 120,
     totalAportes: 0,
     nivelInversor: 0,
+    decorationPoints: 0,
+    minigameBoostUntil: 0,
     totalPowerPaidUsd: 0,
     electricityBillUsd: 0,
     overdueBillUsd: 0,
@@ -187,8 +223,8 @@ export function createInitialGameState(
     openPositions: [],
     ownedSkins: [],
     equippedSkinId: null,
-    ownedCosmetics: [],
-    equippedCosmetics: [],
+    ownedCosmetics: ['cosmetic_plant'],
+    equippedCosmetics: ['cosmetic_plant'],
     totalHashesComputed: 0,
     market: createInitialMarketState(now),
     lastSavedAt: now,
@@ -277,9 +313,10 @@ export function computeGameMetrics(state: GameState, nowMs: number = Date.now())
   const maxTotalMachineSlots = BASE_SITE_MACHINE_SLOTS + extraMiningSlots;
   const maxUnitsPerHardwareType = MAX_MACHINES_PER_TYPE_PER_SITE * activeSitesCount;
 
-  // Optional rewarded video boosts
+  // Optional rewarded video & minigame boosts
   const harvestBoostActive = state.harvestBoostUntil > nowMs;
   const energyBoostActive = state.energyBoostUntil > nowMs;
+  const minigameBoostActive = (state.minigameBoostUntil ?? 0) > nowMs;
 
   // Active staking hash multipliers
   let stakingHashMultiplier = 1;
@@ -301,7 +338,7 @@ export function computeGameMetrics(state: GameState, nowMs: number = Date.now())
     thermalEfficiency = Math.max(0.35, 1.0 - excessRatio * 0.65);
   }
 
-  const boostHashMult = harvestBoostActive ? 2.0 : 1.0;
+  const boostHashMult = (harvestBoostActive ? 2.0 : 1.0) * (minigameBoostActive ? 1.5 : 1.0);
   const effectiveHashrateMhs = isPowerCut
     ? 0
     : rawHashrateMhs *
@@ -335,6 +372,17 @@ export function computeGameMetrics(state: GameState, nowMs: number = Date.now())
         : Math.max(-5.5, netHeat * 0.85 - 0.35);
   }
 
+  // Dynamic signed cooling balance points shown in minimalist Top HUD (e.g. -5 deficit, +2 surplus)
+  const rawCoolDiff = (coolingPowerPerSec - adjustedHeatGen) * 2.6;
+  const coolingBalancePoints =
+    Math.abs(rawCoolDiff) < 0.25
+      ? 0
+      : rawCoolDiff < 0
+        ? Math.min(-1, Math.round(rawCoolDiff))
+        : Math.max(1, Math.round(rawCoolDiff));
+
+  const styleMetrics = computeDecorationStyleMetrics(state.decorationPoints ?? 0);
+
   const clampedCycleSec = Math.max(0, state.billingCycleElapsedSec);
   const completedDaysInCycle = Math.min(
     BILLING_CYCLE_DAYS - 1,
@@ -363,9 +411,15 @@ export function computeGameMetrics(state: GameState, nowMs: number = Date.now())
     zonePowerCostMultiplier,
     harvestBoostActive,
     energyBoostActive,
+    minigameBoostActive,
     thermalEfficiency,
     isOverheating,
     isPowerCut,
+    coolingBalancePoints,
+    shopDiscountPct: styleMetrics.discountPct,
+    decorStyleTier: styleMetrics.tier,
+    nextDecorStyleTier: styleMetrics.nextTier,
+    decorStyleProgress: styleMetrics.progress,
     bitocoinsPerSec,
     estimatedUsdPerSec,
     netProfitUsdPerSec,

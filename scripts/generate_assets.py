@@ -132,6 +132,28 @@ def process_city_map():
     save_png(img_q, "ui/city_map.png")
 
 
+def process_isometric_maps():
+    print("1d. Optimizing HD 2.5D isometric 3/4 overview & district maps...")
+    mapping = [
+        ("iso_world_overview", "map/iso_world_overview.png"),
+        ("iso_suburbio", "map/iso_suburbio.png"),
+        ("iso_valle_frio", "map/iso_valle_frio.png"),
+        ("iso_parque_industrial", "map/iso_parque_industrial.png"),
+        ("iso_distrito_central", "map/iso_distrito_central.png"),
+    ]
+    files = os.listdir(ARTIFACTS_DIR)
+    for prefix, target in mapping:
+        matches = sorted([f for f in files if f.startswith(prefix) and f.endswith((".jpg", ".png"))])
+        if not matches:
+            raise FileNotFoundError(f"Missing generated isometric map for {prefix}")
+        src = os.path.join(ARTIFACTS_DIR, matches[-1])
+        img = Image.open(src).convert("RGB")
+        # High-definition 2.5D 3:4 portrait pixel-art resolution (420x560)
+        img = img.resize((420, 560), Image.Resampling.LANCZOS)
+        img_q = img.quantize(colors=192, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+        save_png(img_q, target)
+
+
 def process_logo():
     print("2. Processing transparent pixel art logo...")
     files = os.listdir(ARTIFACTS_DIR)
@@ -738,6 +760,34 @@ def generate_icons():
     d.ellipse([14, 6, 18, 10], fill=P["CY3"])
     save_png(img, "icons/map_pin.png")
 
+    # 8b) Retro Gamepad / Minigames Icon
+    img = Image.new("RGBA", (32, 32), P["T"])
+    d = ImageDraw.Draw(img)
+    draw_bevel_box(d, 3, 9, 26, 15, P["SLATE1"], P["SLATE3"], P["DARK"])
+    d.ellipse([2, 13, 12, 26], fill=P["SLATE1"], outline=P["OUT"])
+    d.ellipse([20, 13, 30, 26], fill=P["SLATE1"], outline=P["OUT"])
+    # D-pad left
+    d.rectangle([7, 15, 13, 17], fill=P["CY3"])
+    d.rectangle([9, 13, 11, 19], fill=P["CY3"])
+    # Action buttons right
+    d.ellipse([19, 12, 22, 15], fill=P["MG2"])
+    d.ellipse([23, 15, 26, 18], fill=P["GD3"])
+    d.ellipse([19, 17, 22, 20], fill=P["GR2"])
+    save_png(img, "icons/gamepad.png")
+
+    # 8c) Isometric Inventory Crate / Locker Icon
+    img = Image.new("RGBA", (32, 32), P["T"])
+    d = ImageDraw.Draw(img)
+    # Top diamond
+    d.polygon([(16, 4), (28, 10), (16, 16), (4, 10)], fill=P["CY2"], outline=P["OUT"])
+    # Left face
+    d.polygon([(4, 10), (16, 16), (16, 28), (4, 22)], fill=P["SLATE2"], outline=P["OUT"])
+    # Right face
+    d.polygon([(28, 10), (16, 16), (16, 28), (28, 22)], fill=P["SLATE0"], outline=P["OUT"])
+    # Gold clasp
+    d.rectangle([14, 15, 18, 20], fill=P["GD3"], outline=P["OUT"])
+    save_png(img, "icons/inventory_box.png")
+
     # 8) Sound On & Sound Off icons
     for on in (True, False):
         img = Image.new("RGBA", (32, 32), P["T"])
@@ -877,6 +927,93 @@ def generate_cosmetics():
     d.rectangle([20, 38, 22, 41], fill=P["RD2"])
     d.rectangle([25, 38, 27, 41], fill=P["RD2"])
     save_png(img, "cosmetics/cosmetic_arcade.png")
+
+    # 7) Cyber Water Fountain (Isometric 2.5D with projected shadow)
+    img = Image.new("RGBA", (48, 48), P["T"])
+    d = ImageDraw.Draw(img)
+    d.ellipse([6, 33, 42, 45], fill=hex_rgba("#04050a", 160))
+    # Stone isometric basin
+    d.ellipse([8, 26, 40, 41], fill=P["SLATE2"], outline=P["OUT"])
+    d.ellipse([11, 28, 37, 38], fill=P["CY1"], outline=P["CY3"])
+    # Center neon pillar & water arcs
+    draw_rect(d, 21, 14, 6, 19, P["STEEL"], P["OUT"])
+    d.ellipse([19, 10, 29, 16], fill=P["CY3"], outline=P["OUT"])
+    d.arc([13, 12, 24, 30], start=180, end=340, fill=P["CY3"], width=2)
+    d.arc([24, 12, 35, 30], start=200, end=360, fill=P["CY3"], width=2)
+    d.point((24, 8), fill=P["WHITE"])
+    d.point((16, 26), fill=P["WHITE"])
+    d.point((31, 27), fill=P["WHITE"])
+    save_png(img, "cosmetics/cosmetic_fountain.png")
+
+    # 8) Blinking Holographic Terminal (Isometric 2.5D)
+    img = Image.new("RGBA", (48, 48), P["T"])
+    d = ImageDraw.Draw(img)
+    d.polygon([(8, 39), (24, 46), (42, 39), (26, 32)], fill=hex_rgba("#04050a", 165))
+    draw_bevel_box(d, 12, 22, 24, 20, P["SLATE1"], P["SLATE3"], P["DARK"])
+    # Angled holographic monitor
+    draw_rect(d, 11, 7, 26, 17, P["DARK"], P["CY2"])
+    d.line([(14, 11), (32, 11)], fill=P["GR2"], width=2)
+    d.line([(14, 15), (27, 15)], fill=P["CY3"], width=2)
+    d.line([(14, 19), (30, 19)], fill=P["GD3"], width=2)
+    # Keyboard deck LEDs
+    d.rectangle([15, 26, 33, 30], fill=P["SLATE0"], outline=P["OUT"])
+    d.point((18, 28), fill=P["GR2"])
+    d.point((22, 28), fill=P["CY3"])
+    d.point((26, 28), fill=P["MG2"])
+    save_png(img, "cosmetics/cosmetic_terminal.png")
+
+    # 9) Neon Billiards Table (Isometric 2.5D Minigame Decor)
+    img = Image.new("RGBA", (48, 48), P["T"])
+    d = ImageDraw.Draw(img)
+    d.polygon([(4, 34), (24, 45), (44, 34), (24, 24)], fill=hex_rgba("#04050a", 165))
+    # Table legs
+    d.rectangle([8, 26, 12, 38], fill=P["SLATE0"], outline=P["OUT"])
+    d.rectangle([36, 26, 40, 38], fill=P["SLATE0"], outline=P["OUT"])
+    d.rectangle([22, 31, 26, 43], fill=P["SLATE0"], outline=P["OUT"])
+    # Isometric wood/neon frame + green felt
+    d.polygon([(4, 23), (24, 12), (44, 23), (24, 34)], fill=P["COP2"], outline=P["OUT"])
+    d.polygon([(9, 23), (24, 15), (39, 23), (24, 31)], fill=P["GR1"], outline=P["GR2"])
+    # Glowing billiard balls & cue
+    d.ellipse([19, 20, 23, 24], fill=P["WHITE"])
+    d.ellipse([27, 19, 31, 23], fill=P["GD3"])
+    d.ellipse([25, 23, 29, 27], fill=P["MG2"])
+    d.line([(10, 27), (20, 22)], fill=P["GD4"], width=2)
+    save_png(img, "cosmetics/cosmetic_billiards.png")
+
+    # 10) 16-Bit Pro Console Station (Isometric Minigame Decor)
+    img = Image.new("RGBA", (48, 48), P["T"])
+    d = ImageDraw.Draw(img)
+    d.polygon([(7, 37), (24, 45), (41, 37), (24, 29)], fill=hex_rgba("#04050a", 165))
+    # TV stand & CRT monitor
+    draw_bevel_box(d, 10, 26, 28, 13, P["SLATE1"], P["STEEL"], P["DARK"])
+    draw_bevel_box(d, 11, 8, 26, 18, P["SLATE2"], P["SLATE3"], P["DARK"])
+    draw_rect(d, 14, 11, 20, 12, P["DARK"], P["OUT"])
+    # Pixel game screen
+    d.rectangle([16, 15, 22, 20], fill=P["CY3"])
+    d.rectangle([25, 13, 31, 18], fill=P["MG2"])
+    d.rectangle([20, 20, 28, 22], fill=P["GD3"])
+    # Console deck + 2 controllers
+    draw_rect(d, 15, 29, 18, 6, P["SLATE0"], P["CY2"])
+    d.point((18, 32), fill=P["RD2"])
+    d.point((30, 32), fill=P["GR2"])
+    save_png(img, "cosmetics/cosmetic_console.png")
+
+    # 11) Circuit Test Panel (Isometric Minigame Decor)
+    img = Image.new("RGBA", (48, 48), P["T"])
+    d = ImageDraw.Draw(img)
+    d.rectangle([9, 40, 39, 45], fill=hex_rgba("#04050a", 160))
+    draw_bevel_box(d, 9, 6, 30, 36, P["SLATE1"], P["GD2"], P["DARK"])
+    draw_rect(d, 12, 10, 24, 26, P["DARK"], P["OUT"])
+    # Neon circuit traces
+    d.line([(15, 14), (24, 14), (24, 22), (33, 22)], fill=P["CY3"], width=2)
+    d.line([(15, 28), (21, 28), (21, 20), (33, 20)], fill=P["GR2"], width=2)
+    d.ellipse([13, 12, 17, 16], fill=P["GD3"])
+    d.ellipse([31, 20, 35, 24], fill=P["GD3"])
+    d.ellipse([13, 26, 17, 30], fill=P["MG2"])
+    # Bottom toggle switches
+    for sx in (15, 22, 29):
+        d.rectangle([sx, 37, sx + 3, 40], fill=P["GD3"])
+    save_png(img, "cosmetics/cosmetic_circuit_board.png")
 
 
 def generate_map_districts_and_buildings():
@@ -1234,6 +1371,7 @@ if __name__ == "__main__":
     process_backgrounds()
     process_skins()
     process_city_map()
+    process_isometric_maps()
     process_logo()
     generate_rig_pc_gamer()
     generate_rig_gpu_starter()

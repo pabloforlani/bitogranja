@@ -46,11 +46,11 @@ export const PropertyActionSheet: React.FC<PropertyActionSheetProps> = ({
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="border-2 border-[#12d6f5] bg-[#061829] p-1">
+              <div className="pseudo3d-pad flex h-16 w-16 items-center justify-center border-2 border-[#12d6f5] p-1">
                 <img
                   src="./assets/map/bldg_sede_inicial.png"
                   alt="Sede Inicial"
-                  className="pixelated h-14 w-14"
+                  className="pixelated pseudo3d-sprite h-14 w-14"
                 />
               </div>
               <div>
@@ -142,13 +142,13 @@ export const PropertyActionSheet: React.FC<PropertyActionSheetProps> = ({
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className="shrink-0 border-2 bg-[#060a18] p-1"
+              className="pseudo3d-pad flex h-16 w-16 shrink-0 items-center justify-center border-2 p-1"
               style={{ borderColor: statusMeta.border }}
             >
               <img
                 src={prop.spritePath}
                 alt={prop.name}
-                className="pixelated h-14 w-14"
+                className="pixelated pseudo3d-sprite h-14 w-14"
               />
             </div>
             <div className="min-w-0">

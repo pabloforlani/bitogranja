@@ -1179,132 +1179,193 @@ def generate_map_districts_and_buildings():
         theme="distrito_central",
     )
 
-    # 9 Crisp 64x64 3/4 Top-Down Pixel Art Building Sprites
-    def base_building_canvas():
-        img = Image.new("RGBA", (64, 64), P["T"])
+    # 9 High-Detail 80x80 2D Pseudo-3D Building Assets (front facade + shaded 3D side wall + angled shadow + directional rim light)
+    def base_pseudo3d_canvas():
+        img = Image.new("RGBA", (80, 80), P["T"])
         d = ImageDraw.Draw(img)
-        # Drop shadow
-        d.rectangle([10, 48, 56, 58], fill=hex_rgba("#04050a", 180))
+        # Angled pseudo-3D cast ground shadow extending right & down
+        d.polygon(
+            [(14, 67), (54, 67), (73, 56), (71, 65), (56, 74), (12, 74)],
+            fill=hex_rgba("#03050c", 195),
+        )
         return img, d
 
-    # 1) Sede Inicial (Gamer House HQ with cyan neon skylight)
-    img, d = base_building_canvas()
-    draw_bevel_box(d, 10, 26, 44, 28, P["SLATE2"], P["STEEL"], P["SLATE0"])
-    # Pitched roof
-    d.polygon([(6, 28), (32, 10), (58, 28)], fill=P["CY0"], outline=P["OUT"])
-    d.polygon([(12, 26), (32, 13), (52, 26)], fill=P["CY1"])
-    # Neon skylight & dish
-    draw_rect(d, 25, 17, 14, 7, P["CY3"], P["OUT"])
-    # Garage door + warm glowing window
-    draw_rect(d, 14, 36, 16, 16, P["SLATE0"], P["OUT"])
-    for gy in range(39, 51, 3):
-        d.line([(15, gy), (29, gy)], fill=P["SLATE2"])
-    draw_rect(d, 35, 34, 13, 10, P["GD3"], P["OUT"])
-    d.line([(41, 34), (41, 44)], fill=P["OUT"])
+    def draw_pseudo3d_block(d, x, y, w, h, depth_x, depth_y, front_col, side_col, top_col, rim_col):
+        # Top roof plane (slanted back-right for pseudo-3D volume)
+        d.polygon(
+            [
+                (x, y),
+                (x + depth_x, y - depth_y),
+                (x + w + depth_x, y - depth_y),
+                (x + w, y),
+            ],
+            fill=top_col,
+            outline=P["OUT"],
+        )
+        # Right 3D depth wall (shaded)
+        d.polygon(
+            [
+                (x + w, y),
+                (x + w + depth_x, y - depth_y),
+                (x + w + depth_x, y + h - depth_y),
+                (x + w, y + h),
+            ],
+            fill=side_col,
+            outline=P["OUT"],
+        )
+        # Front lit facade
+        draw_rect(d, x, y, w, h, front_col, P["OUT"])
+        # Top-left directional lighting rim highlight
+        d.line([(x + 1, y + 1), (x + w - 2, y + 1)], fill=rim_col)
+        d.line([(x + 1, y + 1), (x + 1, y + h - 2)], fill=rim_col)
+
+    def draw_pitched_pseudo3d_roof(d, x, y, w, peak_h, depth_x, depth_y, front_col, slope_col, ridge_col):
+        # Extruded back-right roof slope (pseudo-3D volume)
+        d.polygon(
+            [
+                (x + w // 2, y - peak_h),
+                (x + w // 2 + depth_x, y - peak_h - depth_y),
+                (x + w + depth_x + 2, y - depth_y + 2),
+                (x + w + 2, y + 2),
+            ],
+            fill=slope_col,
+            outline=P["OUT"],
+        )
+        # Front gable triangle
+        d.polygon(
+            [(x - 3, y + 2), (x + w // 2, y - peak_h), (x + w + 3, y + 2)],
+            fill=front_col,
+            outline=P["OUT"],
+        )
+        # Lit ridge line
+        d.line([(x + w // 2, y - peak_h), (x + w // 2 + depth_x, y - peak_h - depth_y)], fill=ridge_col, width=2)
+
+    # 1) Sede Inicial (Gamer House HQ — pseudo-3D solar roof + cyan skylight + glowing garage)
+    img, d = base_pseudo3d_canvas()
+    draw_pseudo3d_block(d, 10, 34, 44, 34, 15, 10, hex_rgba("#3b4a70"), hex_rgba("#222b45"), P["CY1"], hex_rgba("#7a95cc"))
+    draw_pitched_pseudo3d_roof(d, 10, 34, 44, 18, 15, 10, P["CY0"], P["CY1"], P["CY3"])
+    # Solar panel grid on roof slope
+    d.polygon([(38, 22), (50, 15), (61, 25), (49, 32)], fill=hex_rgba("#123966"), outline=P["CY3"])
+    d.line([(44, 19), (55, 28)], fill=P["CY2"])
+    # Glowing garage + warm room window
+    draw_rect(d, 14, 46, 18, 20, P["DARK"], P["OUT"])
+    for gy in range(49, 65, 3):
+        d.line([(16, gy), (30, gy)], fill=P["SLATE2"])
+    d.rectangle([15, 43, 31, 45], fill=P["CY3"])
+    draw_rect(d, 36, 44, 13, 12, P["GD3"], P["OUT"])
+    d.line([(42, 44), (42, 56)], fill=P["OUT"])
+    # Side wall shaded AC unit
+    d.polygon([(58, 43), (65, 38), (65, 48), (58, 53)], fill=P["SLATE1"], outline=P["OUT"])
     save_png(img, "map/bldg_sede_inicial.png")
 
-    # 2) Casa Suburbana
-    img, d = base_building_canvas()
-    draw_bevel_box(d, 11, 28, 42, 26, hex_rgba("#4c5678"), hex_rgba("#7684ad"), P["SLATE0"])
-    d.polygon([(7, 30), (32, 11), (57, 30)], fill=hex_rgba("#8a3939"), outline=P["OUT"])
-    d.polygon([(13, 28), (32, 15), (51, 28)], fill=hex_rgba("#b54e4e"))
-    draw_rect(d, 16, 36, 10, 10, P["GD3"], P["OUT"])
-    draw_rect(d, 38, 36, 10, 10, P["CY2"], P["OUT"])
-    draw_rect(d, 28, 39, 8, 14, P["COP1"], P["OUT"])
-    # Roof AC unit
-    draw_rect(d, 43, 18, 9, 7, P["STEEL"], P["OUT"])
-    d.ellipse([45, 19, 50, 24], fill=P["SLATE0"])
+    # 2) Casa Suburbana (pseudo-3D terracotta roof + solar panels + warm windows)
+    img, d = base_pseudo3d_canvas()
+    draw_pseudo3d_block(d, 11, 36, 42, 32, 15, 10, hex_rgba("#5a6588"), hex_rgba("#323a54"), hex_rgba("#b54e4e"), hex_rgba("#99a7cf"))
+    draw_pitched_pseudo3d_roof(d, 11, 36, 42, 17, 15, 10, hex_rgba("#963d3d"), hex_rgba("#bd5555"), hex_rgba("#ff9988"))
+    # Rooftop solar panel
+    d.polygon([(37, 25), (49, 18), (59, 27), (47, 34)], fill=hex_rgba("#154578"), outline=P["CY2"])
+    # Windows & door
+    draw_rect(d, 15, 44, 10, 10, P["GD3"], P["OUT"])
+    draw_rect(d, 39, 44, 10, 10, P["CY2"], P["OUT"])
+    draw_rect(d, 27, 49, 9, 18, P["COP1"], P["OUT"])
+    # Side wall window
+    d.polygon([(57, 42), (64, 37), (64, 46), (57, 51)], fill=P["GD2"], outline=P["OUT"])
     save_png(img, "map/bldg_casa.png")
 
-    # 3) Depósito Barrial
-    img, d = base_building_canvas()
-    draw_bevel_box(d, 7, 22, 50, 32, P["SLATE1"], P["SLATE3"], P["SLATE0"])
-    # Corrugated metal roof
-    draw_bevel_box(d, 5, 14, 54, 14, P["SLATE2"], P["STEEL"], P["SLATE1"])
-    for rx in range(10, 56, 6):
-        d.line([(rx, 16), (rx, 26)], fill=P["SLATE0"])
-    # Big rolling door + green LED
-    draw_rect(d, 14, 32, 26, 20, P["DARK"], P["OUT"])
-    for ry in range(35, 51, 3):
-        d.line([(16, ry), (38, ry)], fill=P["SLATE2"])
-    draw_rect(d, 44, 34, 9, 10, P["GD2"], P["OUT"])
-    d.rectangle([15, 29, 39, 31], fill=P["GR2"])
+    # 3) Depósito Barrial (pseudo-3D warehouse with ribbed roof & neon strip)
+    img, d = base_pseudo3d_canvas()
+    draw_pseudo3d_block(d, 8, 28, 48, 40, 16, 11, hex_rgba("#384463"), hex_rgba("#1f263b"), hex_rgba("#5c6d94"), hex_rgba("#8da3cc"))
+    # Corrugated roof ribs
+    for rx in range(14, 54, 8):
+        d.line([(rx, 28), (rx + 14, 18)], fill=P["SLATE0"], width=1)
+    # Big rolling door + green status LED bar
+    draw_rect(d, 13, 41, 26, 25, P["DARK"], P["OUT"])
+    for ry in range(44, 65, 3):
+        d.line([(15, ry), (37, ry)], fill=P["SLATE2"])
+    d.rectangle([14, 37, 38, 39], fill=P["GR2"])
+    draw_rect(d, 43, 44, 9, 12, P["GD3"], P["OUT"])
+    # Side power box
+    d.polygon([(60, 44), (68, 38), (68, 52), (60, 58)], fill=P["SLATE2"], outline=P["OUT"])
     save_png(img, "map/bldg_deposito.png")
 
-    # 4) Casa Alpina Térmica (Snow roof)
-    img, d = base_building_canvas()
-    draw_bevel_box(d, 11, 28, 42, 26, P["COP1"], P["COP2"], hex_rgba("#381f16"))
-    d.polygon([(6, 31), (32, 9), (58, 31)], fill=P["CY3"], outline=P["OUT"])
-    d.polygon([(11, 29), (32, 13), (53, 29)], fill=P["WHITE"])
-    draw_rect(d, 16, 36, 11, 10, P["GD4"], P["OUT"])
-    draw_rect(d, 37, 36, 11, 10, P["CY2"], P["OUT"])
-    draw_rect(d, 29, 41, 6, 12, P["DARK"], P["OUT"])
+    # 4) Casa Alpina Térmica (pseudo-3D timber lodge with deep snowy roof)
+    img, d = base_pseudo3d_canvas()
+    draw_pseudo3d_block(d, 11, 36, 42, 32, 15, 10, P["COP2"], P["COP1"], P["WHITE"], hex_rgba("#f0b88a"))
+    draw_pitched_pseudo3d_roof(d, 11, 36, 42, 18, 15, 10, P["CY3"], P["WHITE"], P["WHITE"])
+    draw_rect(d, 15, 44, 11, 11, P["GD4"], P["OUT"])
+    draw_rect(d, 38, 44, 11, 11, P["CY2"], P["OUT"])
+    draw_rect(d, 28, 50, 8, 17, P["DARK"], P["OUT"])
+    d.polygon([(57, 42), (64, 37), (64, 46), (57, 51)], fill=P["GD3"], outline=P["OUT"])
     save_png(img, "map/bldg_casa_alpina.png")
 
-    # 5) Depósito Criogénico
-    img, d = base_building_canvas()
-    draw_bevel_box(d, 6, 22, 52, 32, P["CY0"], P["CY2"], P["DARK"])
-    draw_bevel_box(d, 6, 12, 52, 14, P["CY1"], P["CY3"], P["CY0"])
-    # Twin cryo cooling fans on roof
-    draw_pixel_fan(d, 20, 19, 5, 0, blade_col=P["WHITE"])
-    draw_pixel_fan(d, 44, 19, 5, 2, blade_col=P["WHITE"])
-    draw_rect(d, 16, 34, 32, 18, P["DARK"], P["OUT"])
-    d.line([(18, 38), (46, 38)], fill=P["CY3"], width=2)
-    d.line([(18, 44), (46, 44)], fill=P["CY2"], width=2)
+    # 5) Depósito Criogénico (pseudo-3D frosted cyan cryo depot with twin roof turbines)
+    img, d = base_pseudo3d_canvas()
+    draw_pseudo3d_block(d, 7, 28, 48, 40, 17, 11, P["CY0"], hex_rgba("#092b40"), P["CY2"], P["CY3"])
+    draw_pixel_fan(d, 26, 22, 6, 0, blade_col=P["WHITE"])
+    draw_pixel_fan(d, 48, 22, 6, 2, blade_col=P["WHITE"])
+    draw_rect(d, 14, 41, 34, 24, P["DARK"], P["OUT"])
+    d.line([(17, 46), (45, 46)], fill=P["CY3"], width=2)
+    d.line([(17, 53), (45, 53)], fill=P["CY2"], width=2)
+    d.line([(17, 60), (45, 60)], fill=P["WHITE"], width=1)
+    # Frosted cryo pipe on right 3D side wall
+    d.line([(59, 32), (59, 58)], fill=P["CY3"], width=3)
     save_png(img, "map/bldg_deposito_frio.png")
 
-    # 6) Local Eléctrico 380V
-    img, d = base_building_canvas()
-    draw_bevel_box(d, 8, 22, 48, 32, P["SLATE1"], P["GD2"], P["SLATE0"])
-    draw_bevel_box(d, 6, 14, 52, 11, P["SLATE2"], P["STEEL"], P["DARK"])
-    # Hazard yellow stripe
-    for hx in range(10, 52, 6):
-        d.rectangle([hx, 25, hx + 3, 28], fill=P["GD3"])
-    # Transformer coils on roof
-    draw_rect(d, 14, 10, 8, 8, P["COP2"], P["OUT"])
-    draw_rect(d, 42, 10, 8, 8, P["COP2"], P["OUT"])
-    d.line([(22, 13), (42, 13)], fill=P["GD4"])
-    draw_rect(d, 15, 34, 34, 16, P["DARK"], P["OUT"])
-    d.rectangle([18, 37, 29, 47], fill=P["CY2"])
-    d.rectangle([34, 37, 45, 47], fill=P["GD3"])
+    # 6) Local Eléctrico 380V (pseudo-3D industrial shop with hazard stripes & coils)
+    img, d = base_pseudo3d_canvas()
+    draw_pseudo3d_block(d, 9, 30, 46, 38, 16, 11, hex_rgba("#3b4259"), hex_rgba("#202433"), hex_rgba("#5c6582"), P["GD3"])
+    for hx in range(11, 52, 6):
+        d.rectangle([hx, 33, hx + 3, 36], fill=P["GD3"])
+    # Copper transformer coils on roof
+    draw_rect(d, 18, 16, 8, 9, P["COP2"], P["OUT"])
+    draw_rect(d, 44, 16, 8, 9, P["COP2"], P["OUT"])
+    d.line([(26, 19), (44, 19)], fill=P["GD4"], width=2)
+    draw_rect(d, 14, 43, 36, 22, P["DARK"], P["OUT"])
+    d.rectangle([17, 46, 29, 61], fill=P["CY2"])
+    d.rectangle([34, 46, 47, 61], fill=P["GD3"])
     save_png(img, "map/bldg_local_industrial.png")
 
-    # 7) Nave Logística Minera
-    img, d = base_building_canvas()
-    draw_bevel_box(d, 4, 20, 56, 34, P["SLATE1"], P["STEEL"], P["DARK"])
-    draw_bevel_box(d, 4, 10, 56, 14, P["SLATE2"], P["SLATE3"], P["SLATE0"])
-    for fx in (14, 26, 38, 50):
-        draw_pixel_fan(d, fx, 17, 4, fx % 4, blade_col=P["GR2"])
-    draw_rect(d, 10, 32, 18, 20, P["DARK"], P["OUT"])
-    draw_rect(d, 36, 32, 18, 20, P["DARK"], P["OUT"])
-    d.rectangle([12, 29, 52, 31], fill=P["GD3"])
+    # 7) Nave Logística Minera (pseudo-3D mega hangar with 3 roof fans & dual bays)
+    img, d = base_pseudo3d_canvas()
+    draw_pseudo3d_block(d, 6, 26, 50, 42, 18, 12, hex_rgba("#323c57"), hex_rgba("#1b2133"), hex_rgba("#526085"), P["STEEL"])
+    for fx in (22, 37, 52):
+        draw_pixel_fan(d, fx, 20, 5, fx % 4, blade_col=P["GR2"])
+    draw_rect(d, 11, 41, 18, 25, P["DARK"], P["OUT"])
+    draw_rect(d, 34, 41, 18, 25, P["DARK"], P["OUT"])
+    d.rectangle([11, 36, 52, 39], fill=P["GD3"])
+    # Side vent slats
+    for sy in range(34, 56, 5):
+        d.line([(60, sy), (70, sy - 6)], fill=P["GR2"], width=1)
     save_png(img, "map/bldg_nave_industrial.png")
 
-    # 8) Local Tech Fibra 10G
-    img, d = base_building_canvas()
-    draw_bevel_box(d, 9, 18, 46, 36, P["DARK"], P["MG2"], P["SLATE0"])
-    # Glass facade + neon magenta/cyan trim
-    draw_rect(d, 13, 24, 38, 12, P["CY1"], P["OUT"])
-    d.line([(14, 26), (49, 26)], fill=P["CY3"])
-    draw_rect(d, 13, 39, 16, 13, P["MG1"], P["OUT"])
-    draw_rect(d, 33, 39, 18, 13, P["CY0"], P["OUT"])
-    # Rooftop fiber antenna
-    d.line([(32, 6), (32, 18)], fill=P["STEEL"], width=2)
-    d.ellipse([29, 4, 35, 10], fill=P["MG3"], outline=P["OUT"])
+    # 8) Local Tech Fibra 10G (pseudo-3D glass & magenta/cyan storefront)
+    img, d = base_pseudo3d_canvas()
+    draw_pseudo3d_block(d, 9, 26, 46, 42, 16, 11, hex_rgba("#192040"), hex_rgba("#0d1229"), hex_rgba("#3b2663"), P["MG2"])
+    draw_rect(d, 13, 32, 38, 14, P["CY1"], P["OUT"])
+    d.line([(15, 35), (48, 35)], fill=P["CY3"], width=2)
+    draw_rect(d, 13, 50, 16, 16, P["MG1"], P["OUT"])
+    draw_rect(d, 33, 50, 18, 16, P["CY0"], P["OUT"])
+    # Glowing side glass
+    d.polygon([(58, 30), (68, 24), (68, 44), (58, 50)], fill=P["CY0"], outline=P["CY3"])
+    # Rooftop fiber spire
+    d.line([(40, 6), (40, 20)], fill=P["STEEL"], width=2)
+    d.ellipse([36, 4, 44, 11], fill=P["MG3"], outline=P["OUT"])
     save_png(img, "map/bldg_local_central.png")
 
-    # 9) Torre Data Center (Skyscraper)
-    img, d = base_building_canvas()
-    draw_bevel_box(d, 12, 8, 40, 46, P["DARK"], P["GD3"], P["SLATE0"])
-    # Vertical neon gold/cyan light strips
-    d.line([(15, 10), (15, 51)], fill=P["GD3"], width=2)
-    d.line([(48, 10), (48, 51)], fill=P["CY3"], width=2)
-    # Lit floors
-    for fy in range(14, 48, 6):
-        d.rectangle([20, fy, 43, fy + 3], fill=P["CY2"] if (fy // 6) % 2 == 0 else P["GD2"])
-    # Helipad / beacon on top
-    draw_rect(d, 20, 4, 24, 6, P["SLATE2"], P["OUT"])
-    d.rectangle([29, 2, 34, 6], fill=P["GR2"])
+    # 9) Torre Data Center (pseudo-3D cyberpunk skyscraper with golden/cyan trim & helipad)
+    img, d = base_pseudo3d_canvas()
+    draw_pseudo3d_block(d, 14, 16, 38, 52, 16, 10, hex_rgba("#121a38"), hex_rgba("#090e21"), hex_rgba("#2f3e6e"), P["GD3"])
+    # Vertical neon gold & cyan light corners
+    d.line([(16, 18), (16, 66)], fill=P["GD3"], width=2)
+    d.line([(50, 18), (50, 66)], fill=P["CY3"], width=2)
+    # Lit glass floors front + side
+    for fy in range(22, 62, 7):
+        col = P["CY2"] if (fy // 7) % 2 == 0 else P["GD2"]
+        d.rectangle([20, fy, 46, fy + 4], fill=col)
+        d.line([(55, fy), (65, fy - 6)], fill=col, width=2)
+    # Roof helipad & green beacon
+    d.ellipse([28, 8, 52, 15], fill=P["SLATE1"], outline=P["GD3"])
+    d.rectangle([38, 4, 42, 10], fill=P["GR2"])
     save_png(img, "map/bldg_torre_central.png")
 
 

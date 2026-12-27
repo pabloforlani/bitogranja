@@ -10,7 +10,7 @@ import {
   USD_VIRTUAL_PACKAGES,
 } from '../../data/catalog';
 import { applyShopDiscount, getOfflineHourVirtualUsdCost } from '../../engine/miningEngine';
-import type { GameMetrics, GameState, MinigameType } from '../../models/game';
+import type { GameMetrics, GameState } from '../../models/game';
 import { formatUsd } from '../../utils/format';
 
 interface ShopTabProps {
@@ -24,7 +24,6 @@ interface ShopTabProps {
   onBuyOrEquipSkin: (skinId: string | null) => void;
   onBuyOrToggleCosmetic: (id: string) => void;
   onOpenInvestorRanking: () => void;
-  onLaunchMinigame: (type: MinigameType) => void;
 }
 
 export const ShopTab: React.FC<ShopTabProps> = ({
@@ -38,9 +37,8 @@ export const ShopTab: React.FC<ShopTabProps> = ({
   onBuyOrEquipSkin,
   onBuyOrToggleCosmetic,
   onOpenInvestorRanking,
-  onLaunchMinigame,
 }) => {
-  const [section, setSection] = useState<'cosmetics' | 'skins' | 'billing'>('cosmetics');
+  const [section, setSection] = useState<'cosmetics' | 'skins' | 'billing'>('billing');
 
   const offlineAtMax = state.offlineHoursLevel >= MAX_OFFLINE_HOURS_LEVEL;
   const nextOfflinePkg = getOfflineUpgradePackage(state.offlineHoursLevel);
@@ -54,7 +52,7 @@ export const ShopTab: React.FC<ShopTabProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="font-pixel-title text-[9.5px] text-[#ffe45e]">
-              TIENDA DE DECORACIÓN & BILLING
+              TIENDA · PLAY BILLING & DECORACIÓN
             </h2>
             <p className="mt-0.5 truncate font-pixel-ui text-[7.5px] text-[#d9c79e]">
               Estilo: {metrics.decorStyleTier.name} ({state.decorationPoints} pts) · Inv.{' '}
@@ -105,19 +103,19 @@ export const ShopTab: React.FC<ShopTabProps> = ({
         </div>
       </div>
 
-      {/* Sub-tabs: Decoración 2.5D | Skins (USD) | Play Billing & USD */}
+      {/* Sub-tabs: Play Billing | Skins (USD) | Decoración 2.5D */}
       <div className="grid grid-cols-3 border-b-2 border-[#243052] bg-[#080c1a]">
         <button
-          id="shop-subtab-cosmetics"
+          id="shop-subtab-billing"
           type="button"
-          onClick={() => setSection('cosmetics')}
+          onClick={() => setSection('billing')}
           className={`border-r border-[#243052] py-2 font-pixel-ui text-[8.5px] cursor-pointer ${
-            section === 'cosmetics'
-              ? 'bg-[#0e324a] text-[#99f6ff] shadow-[inset_0_-3px_0_#12d6f5]'
+            section === 'billing'
+              ? 'bg-[#2b200d] text-[#ffe45e] shadow-[inset_0_-3px_0_#f5aa14]'
               : 'text-[#8da3cc]'
           }`}
         >
-          DECORACIÓN 2.5D
+          PLAY BILLING
         </button>
         <button
           id="shop-subtab-skins"
@@ -132,16 +130,16 @@ export const ShopTab: React.FC<ShopTabProps> = ({
           SKINS (USD)
         </button>
         <button
-          id="shop-subtab-billing"
+          id="shop-subtab-cosmetics"
           type="button"
-          onClick={() => setSection('billing')}
+          onClick={() => setSection('cosmetics')}
           className={`py-2 font-pixel-ui text-[8.5px] cursor-pointer ${
-            section === 'billing'
-              ? 'bg-[#2b200d] text-[#ffe45e] shadow-[inset_0_-3px_0_#f5aa14]'
+            section === 'cosmetics'
+              ? 'bg-[#0e324a] text-[#99f6ff] shadow-[inset_0_-3px_0_#12d6f5]'
               : 'text-[#8da3cc]'
           }`}
         >
-          PLAY BILLING
+          DECORAR
         </button>
       </div>
 
@@ -169,7 +167,7 @@ export const ShopTab: React.FC<ShopTabProps> = ({
                 >
                   {item.minigameType && (
                     <span className="absolute -top-2 right-1.5 border border-[#060812] bg-[#ff33c4] px-1 py-0.5 font-pixel-title text-[5.5px] text-white">
-                      🕹️ MINIJUEGO
+                      🕹️ MINIJUEGO EN SALA
                     </span>
                   )}
 
@@ -194,27 +192,15 @@ export const ShopTab: React.FC<ShopTabProps> = ({
                   </p>
 
                   {owned ? (
-                    <div className="mt-2 flex gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onBuyOrToggleCosmetic(item.id)}
-                        className={`pixel-btn flex-1 py-1 font-pixel-ui text-[8px] ${
-                          equipped ? 'bg-[#24f58c] text-[#060812]' : 'bg-[#243359] text-[#e6f7ff]'
-                        }`}
-                      >
-                        {equipped ? 'EN SALA' : 'COLOCAR'}
-                      </button>
-                      {item.minigameType && (
-                        <button
-                          type="button"
-                          onClick={() => onLaunchMinigame(item.minigameType!)}
-                          className="pixel-btn bg-[#ff33c4] px-2 py-1 font-pixel-title text-[7px] text-white"
-                          title="Jugar minijuego"
-                        >
-                          🕹️
-                        </button>
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onBuyOrToggleCosmetic(item.id)}
+                      className={`pixel-btn mt-2 w-full py-1 font-pixel-ui text-[8px] ${
+                        equipped ? 'bg-[#24f58c] text-[#060812]' : 'bg-[#243359] text-[#e6f7ff]'
+                      }`}
+                    >
+                      {equipped ? '✓ EN SALA (QUITAR)' : 'COLOCAR EN GRANJA'}
+                    </button>
                   ) : (
                     <button
                       type="button"

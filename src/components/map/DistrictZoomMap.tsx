@@ -340,38 +340,44 @@ export const DistrictZoomMap: React.FC<DistrictZoomMapProps> = ({
               <span>⚡ SEDE BASE</span>
             </div>
 
-            <div className="relative">
-              {/* Isometric 2.5D projected ground shadow */}
-              <div className="pointer-events-none absolute -bottom-1 left-1/2 h-4 w-16 -translate-x-1/2 rounded-full bg-black/65 blur-[2px]" />
+            <div
+              className="pseudo3d-pad relative flex h-[74px] w-[74px] items-center justify-center border-2"
+              style={{
+                borderColor: STATUS_STYLE.mining.border,
+                boxShadow: `${STATUS_STYLE.mining.glow}, inset 0 2px 0 rgba(255,255,255,0.32), 0 6px 0 #040712`,
+              }}
+            >
+              {/* Subtle directional sun/neon sheen */}
+              <div className="pointer-events-none absolute inset-0 rounded-[4px] bg-gradient-to-br from-white/15 via-transparent to-black/45" />
               {/* Subtle extractor smoke */}
               <span className="animate-exhaust-smoke pointer-events-none absolute -top-2 right-3 h-2 w-2 rounded-full bg-[#cdeeff]/60" />
               {/* Animated roof micro-fan */}
               <img
                 src="./assets/icons/fan_cooling.png"
                 alt=""
-                className="pixelated pointer-events-none absolute right-2 top-3 z-10 h-3.5 w-3.5 animate-spin opacity-90"
+                className="pixelated pointer-events-none absolute right-1.5 top-2 z-10 h-3.5 w-3.5 animate-spin opacity-90"
                 style={{ animationDuration: '1.1s' }}
               />
               {/* Blinking rack LEDs */}
-              <span className="pointer-events-none absolute bottom-3 left-3 z-10 h-1.5 w-1.5 animate-pulse bg-[#24f58c] shadow-[0_0_5px_#24f58c]" />
+              <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 h-1.5 w-1.5 animate-pulse bg-[#24f58c] shadow-[0_0_5px_#24f58c]" />
               <span
-                className="pointer-events-none absolute bottom-3 left-5 z-10 h-1.5 w-1.5 animate-pulse bg-[#12d6f5] shadow-[0_0_5px_#12d6f5]"
+                className="pointer-events-none absolute bottom-2.5 left-4.5 z-10 h-1.5 w-1.5 animate-pulse bg-[#12d6f5] shadow-[0_0_5px_#12d6f5]"
                 style={{ animationDelay: '0.4s' }}
               />
               <img
                 src="./assets/map/bldg_sede_inicial.png"
                 alt="Sede Inicial de Minado"
-                className="pixelated relative h-16 w-16 drop-shadow-[0_6px_10px_rgba(0,0,0,0.9)]"
+                className="pixelated pseudo3d-sprite relative h-[68px] w-[68px]"
               />
             </div>
 
-            <span className="mt-0.5 border border-[#12d6f5]/70 bg-[#060a18]/92 px-1.5 py-0.5 font-pixel-ui text-[7px] text-[#e6f7ff]">
+            <span className="mt-1.5 border border-[#12d6f5]/70 bg-[#060a18]/92 px-1.5 py-0.5 font-pixel-ui text-[7px] text-[#e6f7ff]">
               TU BASE · 10 MÁQ
             </span>
           </button>
         )}
 
-        {/* Interactive 3D Isometric District Buildings with Animated LEDs, Spinning Vents & Smoke */}
+        {/* Interactive 2D Pseudo-3D District Buildings with Volume Pedestal, Lighting, Shadows & Animated LEDs */}
         {zoneProperties.map((prop) => {
           const info = resolvePropertyStatus(prop);
           const style = STATUS_STYLE[info.status];
@@ -385,7 +391,7 @@ export const DistrictZoomMap: React.FC<DistrictZoomMapProps> = ({
               type="button"
               onClick={() => onSelectBuilding({ kind: 'property', zone, propertyDef: prop })}
               style={{ left: `${prop.lotX}%`, top: `${prop.lotY}%` }}
-              className="group absolute z-20 flex -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center transition-transform hover:scale-105 active:scale-95"
+              className="group absolute z-20 flex -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center transition-transform active:scale-95"
             >
               {/* Floating Visual Status Indicator */}
               <div
@@ -406,10 +412,15 @@ export const DistrictZoomMap: React.FC<DistrictZoomMapProps> = ({
                 )}
               </div>
 
-              {/* 2.5D Isometric Building Sprite with Projected Shadow, Roof Fans, Smoke & Rack LEDs */}
-              <div className="relative">
-                {/* Isometric Ground Shadow */}
-                <div className="pointer-events-none absolute -bottom-1 left-1/2 h-4 w-16 -translate-x-1/2 rounded-full bg-black/65 blur-[2px]" />
+              {/* 2D Pseudo-3D Building Volume Card with Directional Lighting & Cast Shadows */}
+              <div
+                className="pseudo3d-pad relative flex h-[74px] w-[74px] items-center justify-center border-2"
+                style={{
+                  borderColor: style.border,
+                  boxShadow: `${style.glow}, inset 0 2px 0 rgba(255,255,255,0.28), 0 6px 0 #040712`,
+                }}
+              >
+                <div className="pointer-events-none absolute inset-0 rounded-[4px] bg-gradient-to-br from-white/15 via-transparent to-black/45" />
 
                 {isActiveMining && (
                   <>
@@ -423,13 +434,13 @@ export const DistrictZoomMap: React.FC<DistrictZoomMapProps> = ({
                     <img
                       src="./assets/icons/fan_cooling.png"
                       alt=""
-                      className="pixelated pointer-events-none absolute right-2 top-3 z-10 h-3.5 w-3.5 animate-spin"
+                      className="pixelated pointer-events-none absolute right-1.5 top-2 z-10 h-3.5 w-3.5 animate-spin"
                       style={{ animationDuration: '1s' }}
                     />
                     {/* Animated Rack LEDs on Facade */}
-                    <span className="pointer-events-none absolute bottom-3 left-3 z-10 h-1.5 w-1.5 animate-pulse bg-[#24f58c] shadow-[0_0_5px_#24f58c]" />
+                    <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 h-1.5 w-1.5 animate-pulse bg-[#24f58c] shadow-[0_0_5px_#24f58c]" />
                     <span
-                      className="pointer-events-none absolute bottom-3 left-5 z-10 h-1.5 w-1.5 animate-pulse bg-[#12d6f5] shadow-[0_0_5px_#12d6f5]"
+                      className="pointer-events-none absolute bottom-2.5 left-4.5 z-10 h-1.5 w-1.5 animate-pulse bg-[#12d6f5] shadow-[0_0_5px_#12d6f5]"
                       style={{ animationDelay: '0.45s' }}
                     />
                   </>
@@ -438,12 +449,12 @@ export const DistrictZoomMap: React.FC<DistrictZoomMapProps> = ({
                 <img
                   src={prop.spritePath}
                   alt={prop.name}
-                  className={`pixelated relative h-16 w-16 drop-shadow-[0_6px_10px_rgba(0,0,0,0.9)] ${
+                  className={`pixelated pseudo3d-sprite relative h-[68px] w-[68px] ${
                     !zoneUnlocked ? 'grayscale opacity-70' : ''
                   }`}
                 />
                 {zoneUnlocked && info.p2pDiscountPct !== null && (
-                  <span className="absolute -right-2 -top-1 z-10 border border-[#060812] bg-[#24f58c] px-1 py-0.5 font-pixel-title text-[6px] text-[#060812]">
+                  <span className="absolute -right-2.5 -top-1.5 z-10 border border-[#060812] bg-[#24f58c] px-1 py-0.5 font-pixel-title text-[6px] text-[#060812]">
                     -{info.p2pDiscountPct}% P2P
                   </span>
                 )}
@@ -451,7 +462,7 @@ export const DistrictZoomMap: React.FC<DistrictZoomMapProps> = ({
 
               {/* Minimal Label Under Building */}
               <div
-                className="mt-0.5 max-w-[122px] truncate border bg-[#060a18]/92 px-1.5 py-0.5 font-pixel-ui text-[7px] text-[#e6f7ff]"
+                className="mt-1.5 max-w-[122px] truncate border bg-[#060a18]/92 px-1.5 py-0.5 font-pixel-ui text-[7px] text-[#e6f7ff]"
                 style={{ borderColor: `${style.border}88` }}
               >
                 {prop.name}

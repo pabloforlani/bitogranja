@@ -171,24 +171,31 @@ export const SystemInfoModal: React.FC<SystemInfoModalProps> = ({
 
           <div className="border border-[#243052] bg-[#080c1a] p-2.5 space-y-1 text-[9px]">
             <div className="font-bold text-[#99f6ff]">ARQUITECTURA CLOUD / ANDROID READY</div>
+            <div className="text-[#8da3cc]">• UID: {state.playerId}</div>
             <div className="text-[#8da3cc]">• Auth: {services.auth.providerName}</div>
             <div className="text-[#8da3cc]">• Persistencia: {services.persistence.backendName}</div>
+            <div className="text-[#8da3cc]">• Publicidad: {services.ads.providerName}</div>
             <div className="text-[#8da3cc]">• Top Inversores: {services.investorRanking.providerName}</div>
             <div className="text-[#8da3cc]">• Compras IAP: {services.billing.providerName}</div>
           </div>
 
           <div className="flex gap-2 pt-1">
             <button
+              id="admin-reset-level1-btn"
               type="button"
               onClick={() => {
-                if (window.confirm('¿Reiniciar todo tu progreso local de Bitogranja?')) {
+                if (
+                  window.confirm(
+                    '¿Reiniciar completamente tu usuario a Nivel 1 y valores por defecto (caché local + Firebase Admin si está conectado)?'
+                  )
+                ) {
                   onReset();
                   onClose();
                 }
               }}
               className="pixel-btn flex-1 bg-[#4d1020] py-2 font-pixel-ui text-[9px] text-[#ff99aa]"
             >
-              REINICIAR PARTIDA
+              RESET NV.1 (TEST)
             </button>
             <button
               type="button"

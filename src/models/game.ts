@@ -6,7 +6,7 @@ export type RigSpriteKey =
   | 'rig_asic_cluster'
   | 'rig_quantum_cryo';
 
-export type MainNavTab = 'farm' | 'map' | 'market' | 'shop' | 'minigames';
+export type MainNavTab = 'farm' | 'map' | 'market' | 'shop';
 
 export type MinigameType = 'circuit_repair' | 'mining_puzzle' | 'pixel_arcade';
 

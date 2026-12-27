@@ -64,6 +64,7 @@ import type {
   RewardedAdKind,
 } from '../models/game';
 import { services } from '../services';
+import { resetCurrentUserToLevelOne } from '../services/firebaseAdminReset';
 import { formatBto, formatDuration, formatUsd } from '../utils/format';
 
 export interface ToastNotice {
@@ -386,7 +387,7 @@ export function useBitogranjaGame(simulationActive: boolean) {
       if (now - lastInterstitialAtRef.current < MAP_MARKET_INTERSTITIAL_COOLDOWN_MS) return;
 
       lastInterstitialAtRef.current = now;
-      setInterstitialOpen(true);
+      void services.ads.showInterstitial('Transición Mapa ↔ Mercado');
     },
     []
   );
@@ -421,7 +422,10 @@ export function useBitogranjaGame(simulationActive: boolean) {
       const completed = await services.ads.showRewardedVideo(kind, (remainingSec) => {
         setRewardedAdStatus(remainingSec > 0 ? { kind, remainingSec } : null);
       });
-      if (!completed) return;
+      if (!completed) {
+        notify('Anuncio cerrado antes de finalizar el temporizador (sin recompensa).', 'info');
+        return;
+      }
 
       const now = Date.now();
       if (kind === 'cool') {
@@ -1663,13 +1667,12 @@ export function useBitogranjaGame(simulationActive: boolean) {
   }, []);
 
   const resetProgress = useCallback(async () => {
-    const uid = user?.uid ?? 'guest_local';
-    const fresh = await services.persistence.resetState(uid);
-    services.investorRanking.invalidateCache();
-    setState(fresh);
-    prevRoomTierIdRef.current = computeGameMetrics(fresh).roomTier.id;
+    const uid = user?.uid ?? stateRef.current.playerId ?? 'guest_local';
+    const result = await resetCurrentUserToLevelOne(uid, 'Minero Retro');
+    setState(result.freshState);
+    prevRoomTierIdRef.current = computeGameMetrics(result.freshState).roomTier.id;
     prevPowerCutRef.current = false;
-    notify('Partida reiniciada desde cero.', 'info');
+    notify(result.message, 'info');
   }, [user, notify]);
 
   return {

@@ -43,6 +43,7 @@ export interface IRewardedAdService {
     kind: 'cool' | 'harvest_boost' | 'extra_energy',
     onProgress?: (remainingSec: number) => void
   ): Promise<boolean>;
+  showInterstitial(placementLabel?: string): Promise<boolean>;
 }
 
 export interface ILeaderboardService {

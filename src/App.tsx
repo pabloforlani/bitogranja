@@ -1,19 +1,19 @@
 import React, { useCallback, useState } from 'react';
 import { retroAudio } from './audio/retroAudio';
-import { AdBannerBar, InterstitialAdModal } from './components/AdsOverlay';
+import { AdBannerBar } from './components/AdsOverlay';
 import { BottomNav } from './components/BottomNav';
 import { OfflineModal, SystemInfoModal } from './components/GameModals';
 import { InvestorRankingModal } from './components/InvestorRankingModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { LoadingScreen } from './components/LoadingScreen';
 import { MinigameModal } from './components/MinigameModal';
+import { SimulatedAdModal } from './components/SimulatedAdModal';
 import { StakingModal } from './components/StakingModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TopHud } from './components/TopHud';
 import { FarmTab } from './components/tabs/FarmTab';
 import { MapTab } from './components/tabs/MapTab';
 import { MarketTab } from './components/tabs/MarketTab';
-import { MinigamesTab } from './components/tabs/MinigamesTab';
 import { ShopTab } from './components/tabs/ShopTab';
 import { REMOVE_ADS_PACKAGE } from './data/catalog';
 import { useBitogranjaGame } from './hooks/useBitogranjaGame';
@@ -23,7 +23,7 @@ type AppScreen = 'loading' | 'title' | 'playing';
 
 export const App: React.FC = () => {
   const [screen, setScreen] = useState<AppScreen>('loading');
-  const [activeTab, setActiveTab] = useState<MainNavTab>('map');
+  const [activeTab, setActiveTab] = useState<MainNavTab>('farm');
   const [muted, setMuted] = useState<boolean>(() => retroAudio.isMuted());
   const [stakingOpen, setStakingOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
@@ -63,7 +63,8 @@ export const App: React.FC = () => {
     setInvestorRankingOpen(true);
   }, []);
 
-  const handleLaunchMinigame = useCallback((type: MinigameType) => {
+  // Only invoked when tapping placed interactive decoration icons in MiningRoomStage
+  const handleLaunchMinigameFromDecoration = useCallback((type: MinigameType) => {
     retroAudio.playClick();
     setActiveMinigame(type);
   }, []);
@@ -117,7 +118,7 @@ export const App: React.FC = () => {
               onOpenMarketTab={() => handleSelectTab('market')}
             />
 
-            {/* Main View Area */}
+            {/* Main 4-Tab Content Area: Granja, Mapa, Mercado, Tienda */}
             <main className="relative flex flex-1 flex-col overflow-hidden">
               {activeTab === 'farm' && (
                 <FarmTab
@@ -139,7 +140,7 @@ export const App: React.FC = () => {
                   onBuyCooling={game.buyCooling}
                   onGoToMap={() => handleSelectTab('map')}
                   onInteractDecoration={game.interactWithDecoration}
-                  onLaunchMinigame={handleLaunchMinigame}
+                  onLaunchMinigame={handleLaunchMinigameFromDecoration}
                 />
               )}
 
@@ -153,15 +154,6 @@ export const App: React.FC = () => {
                   onTogglePropertyRentOut={game.togglePropertyRentOut}
                   onSellOwnedProperty={game.sellOwnedProperty}
                   onOpenInvestorRanking={handleOpenInvestorRanking}
-                />
-              )}
-
-              {activeTab === 'minigames' && (
-                <MinigamesTab
-                  state={game.state}
-                  metrics={game.metrics}
-                  onLaunchMinigame={handleLaunchMinigame}
-                  onGoToDecorShop={() => handleSelectTab('shop')}
                 />
               )}
 
@@ -189,7 +181,6 @@ export const App: React.FC = () => {
                   onBuyOrEquipSkin={game.buyOrEquipSkin}
                   onBuyOrToggleCosmetic={game.buyOrToggleCosmetic}
                   onOpenInvestorRanking={handleOpenInvestorRanking}
-                  onLaunchMinigame={handleLaunchMinigame}
                 />
               )}
             </main>
@@ -201,13 +192,13 @@ export const App: React.FC = () => {
               onRemoveAds={handleBuyRemoveAds}
             />
 
-            {/* Stylized Floating Pixel-Art Bottom Navigation (4 Buttons) */}
+            {/* Restored 4-Tab Bottom Navigation: Granja, Mapa, Mercado, Tienda */}
             <BottomNav
               activeTab={activeTab}
               shopDiscountPct={game.metrics.shopDiscountPct}
               brokenMachinesCount={game.metrics.totalBrokenMachines}
+              openPositionsCount={game.state.openPositions.length}
               claimableGoalsCount={claimableGoalsCount}
-              minigameBoostActive={game.metrics.minigameBoostActive}
               onSelectTab={handleSelectTab}
             />
 
@@ -283,10 +274,10 @@ export const App: React.FC = () => {
               }}
             />
 
-            <InterstitialAdModal
-              open={game.interstitialOpen && !game.state.adsRemoved}
+            {/* Global Test-Mode Simulated Ad Modal triggered by every Ad API invocation */}
+            <SimulatedAdModal
+              adsRemoved={game.state.adsRemoved}
               purchasingSku={game.purchasingSku}
-              onClose={game.closeInterstitial}
               onRemoveAds={handleBuyRemoveAds}
             />
           </>
